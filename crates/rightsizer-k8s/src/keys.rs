@@ -78,6 +78,17 @@ pub fn render_namespace(template: &str, org: &str, project: &str, domain: &str) 
     template.replace("{org}", org).replace("{project}", project).replace("{domain}", domain)
 }
 
+/// The org segment of a Flyte tenant: OSS Flyte reports run ids with an
+/// empty org but starts task pods with `_U_ORG_NAME=local`, so `local` and
+/// empty are the same org, keyed `default` (as `rightsizer_runtime`'s
+/// `flyte_tenant` does). The namespace template still renders the raw org.
+pub fn canonical_flyte_org(org: &str) -> &str {
+    match org.trim() {
+        "" | "local" => "default",
+        o => o,
+    }
+}
+
 /// The Flyte key of a task pod: from Flyte's pod labels, **only if** the
 /// pod's (trusted) namespace equals the rendered namespace template.
 pub fn flyte_key(labels: &BTreeMap<String, String>, namespace: &str, s: &FlyteSettings) -> Option<WorkloadKey> {
@@ -104,13 +115,29 @@ pub fn flyte_key(labels: &BTreeMap<String, String>, namespace: &str, s: &FlyteSe
     if render_namespace(&s.namespace_template, &org, project, domain) != namespace {
         return None;
     }
-    let tenant = Tenant::new(format!("{org}/{project}/{domain}")).ok()?;
+    let tenant = Tenant::new(format!("{}/{project}/{domain}", canonical_flyte_org(&org))).ok()?;
     WorkloadKey::new("flyte", tenant, task.clone()).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_and_empty_orgs_are_one_flyte_org() {
+        assert_eq!(canonical_flyte_org("local"), "default");
+        assert_eq!(canonical_flyte_org(""), "default");
+        assert_eq!(canonical_flyte_org("acme"), "acme");
+        let s = FlyteSettings { default_org: Some("local".into()), ..Default::default() };
+        let labels: BTreeMap<String, String> = [
+            (s.project_label.clone(), "flytesnacks".to_string()),
+            (s.domain_label.clone(), "development".to_string()),
+            (s.task_label.clone(), "wf.t1".to_string()),
+        ]
+        .into();
+        let k = flyte_key(&labels, "flytesnacks-development", &s).unwrap();
+        assert_eq!(k.to_string(), "flyte://default/flytesnacks/development/wf.t1");
+    }
 
     #[test]
     fn generated_suffixes() {

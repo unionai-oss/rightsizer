@@ -61,15 +61,24 @@ def store_uri(raw_data_path: Optional[str] = None, environ: Optional[Mapping[str
     return f"{p.scheme}://{p.netloc}/{DEFAULT_PREFIX}"
 
 
+#: The org OSS Flyte gives task pods when the run's org is empty.
+LOCAL_ORG = "local"
+
+
 def flyte_tenant(org: Optional[str], project: Optional[str], domain: Optional[str]) -> str:
-    """The Flyte tenant ``{org}/{project}/{domain}`` (arity 3), with empty parts as ``default``."""
+    """The Flyte tenant ``{org}/{project}/{domain}`` (arity 3), with empty parts as ``default``.
+
+    The org ``local`` is the empty org: OSS Flyte reports run ids with an empty
+    org but starts task pods with ``_U_ORG_NAME=local``, and both must key the
+    same history (Rust: ``rightsizer_k8s::keys::canonical_flyte_org``)."""
 
     def seg(s: Optional[str]) -> str:
         s = (s or "").strip()
         out = "".join(ch if (ch.isalnum() or ch in "._@+=,-") else "-" for ch in s)
         return out or "default"
 
-    return f"{seg(org)}/{seg(project)}/{seg(domain)}"
+    o = (org or "").strip()
+    return f"{seg('' if o == LOCAL_ORG else o)}/{seg(project)}/{seg(domain)}"
 
 
 def flyte_key(org: Optional[str], project: Optional[str], domain: Optional[str], suffix: str, platform: str = "flyte") -> str:

@@ -65,7 +65,7 @@ Checked against the code at `6b831e5` plus the working tree on 2026-11-19; the i
 - ~~`export_flyte_storage_env` exports `AWS_*` variables instead of passing storage options to Rust.~~ — **resolved**: replaced by `flyte_storage_options()` (read-only). Notes: [Round 4 fixes](#round-4-store-options-node-agent-auth-flyte-backfill-dedupe-2026-11-19).
 - ~~The devbox end-to-end run is incomplete.~~ — **completed 2026-12-01**: every scenario ran. Notes: [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01).
 - Cold driver pods miss the 250 ms decision budget for their first burst (39 % of scenario a's decisions fell back to the prior). Notes: [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01).
-- On OSS Flyte the in-pod org (`_U_ORG_NAME=local`) differs from the API's empty org (`default`): in-pod decisions and the `flyte.remote` backfill write different keys for the same task. Notes: [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01).
+- ~~On OSS Flyte the in-pod org (`_U_ORG_NAME=local`) differs from the API's empty org (`default`): in-pod decisions and the `flyte.remote` backfill write different keys for the same task.~~ — **resolved** (2026-12-01): the org `local` is the empty org, keyed `default`, in `rightsizer_runtime.flyte_child.flyte_tenant` and `rightsizer_k8s::keys::canonical_flyte_org`.
 - Scalar memory treated as enforced was checked on the devbox only; Union deployments may set other platform defaults.
 
 **Ray**
@@ -2157,13 +2157,13 @@ OOM-killed pods outside scenario c, no failed records, no breaker trips.
   the probe change), and once the history is cached 40 concurrent decisions
   take 16 ms p50. Inside the 1-CPU driver pod it was not instrumented further.
   The fallback is the designed S1 behaviour (decision = prior, recorded).
-- **Org mismatch on OSS Flyte**: the API reports run ids with an empty org
+- ~~**Org mismatch on OSS Flyte**: the API reports run ids with an empty org
   (→ tenant `default`), but the backend starts pods with
-  `_U_ORG_NAME=local`. In-pod decisions and child records use
-  `flyte://local/…`; host-side root decisions and the `flyte.remote` backfill
-  use `flyte://default/…`. The same task's history is split across two keys,
-  and the backfill does not reach the keys decisions read. Needs a decision
-  on normalization (e.g. treating `local` and empty as one org).
+  `_U_ORG_NAME=local`, so in-pod decisions (`flyte://local/…`) and the
+  `flyte.remote` backfill (`flyte://default/…`) used different keys for the
+  same task.~~ — **resolved**: `local` is the empty org, keyed `default`
+  (Python `flyte_tenant`, Rust `keys::canonical_flyte_org`). Keys written
+  before this change under `flyte://local/…` are not migrated.
 
 ## Round 4: store options, node agent auth, Flyte backfill dedupe (2026-11-19)
 
@@ -2505,5 +2505,7 @@ Fixes:
 - `rsz history import flyte --flyte-config` (`history_import_flyte_passes_its_flags_through`).
 - CI: `.github/workflows/ci.yml` (rust fmt/clippy/test/xtask, python with `_core`, helm lint).
 
-New findings (open): incomplete `history export` after compaction ([History](#known-limitations--open-items)); cold-pod budget misses and the OSS org mismatch ([Flyte](#devbox-end-to-end-2026-12-01)).
+- Flyte: the org `local` is the empty org (keyed `default`) in Python and in the K8s adapter.
+
+New findings (open): incomplete `history export` after compaction ([History](#known-limitations--open-items)); cold-pod budget misses ([Flyte](#devbox-end-to-end-2026-12-01)).
 
