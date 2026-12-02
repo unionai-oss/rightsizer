@@ -9,7 +9,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "${HERE}/../../../.." && pwd)"
 IMAGE="${RSZ_IT_RAY_LINUX_IMAGE:-rsz-it/ray-linux:2.60.0}"
 OUT="${REPO}/tests/infra/.state/ray-it/linux"
-MEM="${RSZ_IT_RAY_LINUX_MEMORY:-3g}"
+# 6g: the dashboard and its ~10 head subprocesses alone take ~2.9 GB (Ray 2.60), above
+# the 0.75 threshold of a 3g container, so every task was killed, not only the hog.
+MEM="${RSZ_IT_RAY_LINUX_MEMORY:-6g}"
 
 build() { docker build -t "$IMAGE" "$HERE"; }
 run() {

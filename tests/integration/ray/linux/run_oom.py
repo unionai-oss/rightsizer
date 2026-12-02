@@ -90,6 +90,50 @@ def outcome(ref):
 res = {"uname": os.uname().sysname, "ray": ray.__version__}
 r_hog = hog.remote()
 res["hog"] = outcome(r_hog)
+
+
+def settle(timeout_s=60.0):
+    """Wait for the killed hog's memory to be released (cgroup v2), so the
+    memory monitor does not also kill the next task's worker."""
+    def cur():
+        with open("/sys/fs/cgroup/memory.current") as f:
+            return f.read()
+
+    try:
+        with open("/sys/fs/cgroup/memory.max") as f:
+            lim = int(f.read())
+    except (OSError, ValueError):
+        time.sleep(5)
+        return None
+    t0 = time.time()
+    while time.time() - t0 < timeout_s:
+        used = int(cur())
+        if used < 0.6 * lim:  # well under the 0.75 monitor threshold
+            return round(time.time() - t0, 1)
+        time.sleep(0.5)
+    diag = {}
+    try:
+        with open("/sys/fs/cgroup/memory.stat") as f:
+            st = dict(l.split() for l in f)
+        diag["stat_mib"] = {k: int(st[k]) >> 20 for k in ("anon", "file", "shmem", "kernel", "sock") if k in st}
+        procs = []
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                with open(f"/proc/{pid}/status") as f:
+                    kv = dict(l.split(":", 1) for l in f if ":" in l)
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    cmd = f.read().replace(b"\0", b" ").decode(errors="replace")[:120]
+                procs.append((int(kv.get("VmRSS", "0 kB").split()[0]) >> 10, pid, kv.get("State", "").strip(), cmd))
+            except OSError:
+                pass
+        diag["procs_mib"] = sorted(procs, reverse=True)[:8]
+    except Exception as e:  # noqa: BLE001
+        diag["error"] = repr(e)
+    res["settle_diag"] = diag
+    return None
+
+
+res["settle_s"] = settle()
 r_kill = sigkill.remote()
 res["sigkill"] = outcome(r_kill)
 r_mem = memerr.remote()

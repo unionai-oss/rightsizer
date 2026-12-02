@@ -2,7 +2,7 @@
 
 The memory monitor is Linux-only, so this runs a Ray 2.60.0 head inside a
 Linux container (``linux/run.sh``: python:3.12-slim + ray[default], image
-rsz-it/ray-linux:2.60.0, container memory 3 GiB, threshold 0.75). Opt-in:
+rsz-it/ray-linux:2.60.0, container memory 6 GiB, threshold 0.75). Opt-in:
 ``RSZ_IT_RAY_LINUX=1`` (needs Docker).
 """
 
