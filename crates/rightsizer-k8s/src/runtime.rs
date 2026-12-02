@@ -53,7 +53,14 @@ pub fn adapter(cfg: &K8sConfig) -> Result<K8sAdapter, String> {
 }
 
 /// One decision request per unit, grouped (a unit without a group is its own group).
-pub fn requests(adapter: &K8sAdapter, ex: &Extracted, state: &PlatformState, policy: &Policy, budget_ms: Option<u32>, dry_run: bool) -> Result<Vec<Vec<(Unit, DecideRequest)>>, String> {
+pub fn requests(
+    adapter: &K8sAdapter,
+    ex: &Extracted,
+    state: &PlatformState,
+    policy: &Policy,
+    budget_ms: Option<u32>,
+    dry_run: bool,
+) -> Result<Vec<Vec<(Unit, DecideRequest)>>, String> {
     let mut groups: BTreeMap<String, Vec<(Unit, DecideRequest)>> = BTreeMap::new();
     for (i, u) in ex.units.iter().enumerate() {
         let key = u.workload_key(adapter.kind(), &ex.tenant).map_err(|e| e.to_string())?;

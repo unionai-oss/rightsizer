@@ -228,7 +228,9 @@ pub fn validate_pod_spec(spec: &Value, lr: &LimitRanges) -> Result<(), Violation
                 for c in &containers {
                     let cname = c.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
                     let res = c.get("resources");
-                    let req = |k: &str| res.and_then(|r| r.get("requests")).and_then(|r| r.get(k)).or_else(|| res.and_then(|r| r.get("limits")).and_then(|l| l.get(k)));
+                    let req = |k: &str| {
+                        res.and_then(|r| r.get("requests")).and_then(|r| r.get(k)).or_else(|| res.and_then(|r| r.get("limits")).and_then(|l| l.get(k)))
+                    };
                     let lim = |k: &str| res.and_then(|r| r.get("limits")).and_then(|l| l.get(k));
                     let v = |detail: String| Violation { limit_range: name.clone(), container: Some(cname.clone()), detail };
                     if let (Some(rq), Some(lm)) = (req("cpu"), lim("cpu"))
@@ -282,8 +284,10 @@ pub fn validate_pod_spec(spec: &Value, lr: &LimitRanges) -> Result<(), Violation
                 }
             }
             "Pod" => {
-                let req = effective_pod(spec, Side::Requests, &Totals::default()).map_err(|e| Violation { limit_range: name.clone(), container: None, detail: e })?;
-                let lim = effective_pod(spec, Side::Limits, &Totals::default()).map_err(|e| Violation { limit_range: name.clone(), container: None, detail: e })?;
+                let req =
+                    effective_pod(spec, Side::Requests, &Totals::default()).map_err(|e| Violation { limit_range: name.clone(), container: None, detail: e })?;
+                let lim =
+                    effective_pod(spec, Side::Limits, &Totals::default()).map_err(|e| Violation { limit_range: name.clone(), container: None, detail: e })?;
                 let pick = |t: &Totals, k: &str| match k {
                     "cpu" => Some(t.cpu),
                     "memory" => Some(t.memory),

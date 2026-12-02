@@ -27,8 +27,8 @@ use ulid::Ulid;
 use crate::fsdetect::{FsKind, detect};
 use crate::sql::{attempt_body, decision_cols, decode, reset_body, run_cols, scope_path, to_json, trip_body};
 use crate::{
-    ATTEMPT_TTL, Backend, CompactOptions, CompactReport, CompactionStatus, DecisionFilter, HistoryStore, PutOutcome, Role,
-    StoreError, StoreInfo, StoreStats, attempt_expired,
+    ATTEMPT_TTL, Backend, CompactOptions, CompactReport, CompactionStatus, DecisionFilter, HistoryStore, PutOutcome, Role, StoreError, StoreInfo, StoreStats,
+    attempt_expired,
 };
 
 /// Ordered schema migrations; `schema_version` holds how many have run.
@@ -152,10 +152,9 @@ fn db_err(e: rusqlite::Error) -> StoreError {
 /// refusal can be tested with injected filesystem kinds.
 pub fn check_filesystem(path: &Path, kind: &FsKind, allow_network_fs: bool) -> Result<(), StoreError> {
     match kind {
-        FsKind::Network(t) if !allow_network_fs => Err(StoreError::Config(format!(
-            "refusing sqlite at {} on a network filesystem ({t}); use an object store or postgres (SPEC §8.1)",
-            path.display()
-        ))),
+        FsKind::Network(t) if !allow_network_fs => {
+            Err(StoreError::Config(format!("refusing sqlite at {} on a network filesystem ({t}); use an object store or postgres (SPEC §8.1)", path.display())))
+        }
         _ => Ok(()),
     }
 }
@@ -549,14 +548,20 @@ impl HistoryStore for SqliteStore {
             self.acquire_compaction_lease(&holder, opts.now, self.opts.lease_ttl).await?;
         }
         let ms = |d: Duration| opts.now - chrono::Duration::from_std(d).unwrap_or_default();
-        let (age, grace, dec, att) =
-            (ms(opts.max_age).timestamp_millis(), ms(opts.grace).timestamp_millis(), ms(opts.decision_max_age).timestamp_millis(), ms(self.opts.attempt_ttl).timestamp_millis());
+        let (age, grace, dec, att) = (
+            ms(opts.max_age).timestamp_millis(),
+            ms(opts.grace).timestamp_millis(),
+            ms(opts.decision_max_age).timestamp_millis(),
+            ms(self.opts.attempt_ttl).timestamp_millis(),
+        );
         let dry = opts.dry_run;
         let mut status = CompactionStatus { v: self.opts.write_version, holder: holder.clone(), started_at: Some(opts.now), ..Default::default() };
         let r = self
             .with(move |c| {
                 let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_err)?;
-                let count = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> Result<u64, StoreError> { tx.query_row(sql, p, |r| r.get::<_, i64>(0)).map(|n| n as u64).map_err(db_err) };
+                let count = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> Result<u64, StoreError> {
+                    tx.query_row(sql, p, |r| r.get::<_, i64>(0)).map(|n| n as u64).map_err(db_err)
+                };
                 let runs = count("SELECT COUNT(*) FROM runs WHERE started_at_ms < ?1 AND written_at_ms < ?2", &[&age, &grace])?;
                 let decs = count("SELECT COUNT(*) FROM decisions WHERE at_ms < ?1 AND at_ms < ?2", &[&dec, &grace])?;
                 let atts = count("SELECT COUNT(*) FROM attempts WHERE written_at_ms < ?1", &[&att])?;

@@ -35,8 +35,8 @@ use ulid::Ulid;
 
 use rightsizer_core::units::parse_slurm_mem;
 use rightsizer_core::{
-    AcceleratorId, Bytes, Censor, Confidence, GpuShape, Measurement, MilliCpu, OutcomeSource as SourceKind, Requests, ResourceSpec, RunRecord,
-    RunStatus, Trust, WorkloadKey,
+    AcceleratorId, Bytes, Censor, Confidence, GpuShape, Measurement, MilliCpu, OutcomeSource as SourceKind, Requests, ResourceSpec, RunRecord, RunStatus,
+    Trust, WorkloadKey,
 };
 use rightsizer_plugin::{OutcomeSource, PluginError, Result};
 
@@ -152,7 +152,11 @@ fn jstr(v: Option<&Value>) -> String {
 }
 
 fn tres_count(list: Option<&Value>, ty: &str, name: &str) -> Option<u64> {
-    list?.as_array()?.iter().find(|t| t.get("type").and_then(Value::as_str) == Some(ty) && t.get("name").and_then(Value::as_str).unwrap_or("") == name).and_then(|t| jnum(t.get("count")))
+    list?
+        .as_array()?
+        .iter()
+        .find(|t| t.get("type").and_then(Value::as_str) == Some(ty) && t.get("name").and_then(Value::as_str).unwrap_or("") == name)
+        .and_then(|t| jnum(t.get("count")))
 }
 
 fn gres_gpus(list: Option<&Value>) -> Option<(Option<String>, u32)> {
@@ -234,7 +238,12 @@ pub fn parse_sacct_json(json: &str) -> Result<Vec<SacctJob>> {
             mem_per_cpu_mib: jnum(j.pointer("/required/memory_per_cpu")),
             gpus: gres_gpus(alloc).or_else(|| gres_gpus(req)),
             cpu_time_s: secs(time.and_then(|t| t.get("total"))),
-            admin_comment: j.pointer("/comment/administrator").and_then(Value::as_str).or_else(|| j.get("admin_comment").and_then(Value::as_str)).unwrap_or("").to_string(),
+            admin_comment: j
+                .pointer("/comment/administrator")
+                .and_then(Value::as_str)
+                .or_else(|| j.get("admin_comment").and_then(Value::as_str))
+                .unwrap_or("")
+                .to_string(),
             submit_line: jstr(j.get("submit_line")),
             script: j.get("script").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string),
             restart_cnt: jnum(j.get("restart_cnt")).unwrap_or(0) as u32,
@@ -345,7 +354,13 @@ pub fn parse_sacct_parsable2(text: &str) -> Result<Vec<SacctJob>> {
         let alloc = tres_map(get("AllocTRES"));
         let req = tres_map(get("ReqTRES"));
         let nnodes = get("NNodes").parse::<u32>().unwrap_or(1).max(1);
-        let cpus = get("AllocCPUS").parse::<u32>().ok().filter(|c| *c > 0).or_else(|| alloc.get("cpu").and_then(|c| c.parse().ok())).or_else(|| req.get("cpu").and_then(|c| c.parse().ok())).unwrap_or(0);
+        let cpus = get("AllocCPUS")
+            .parse::<u32>()
+            .ok()
+            .filter(|c| *c > 0)
+            .or_else(|| alloc.get("cpu").and_then(|c| c.parse().ok()))
+            .or_else(|| req.get("cpu").and_then(|c| c.parse().ok()))
+            .unwrap_or(0);
         let reqmem = get("ReqMem");
         let (mut mpn, mut mpc) = (None, None);
         if let Some(v) = reqmem.strip_suffix('n') {
@@ -357,11 +372,7 @@ pub fn parse_sacct_parsable2(text: &str) -> Result<Vec<SacctJob>> {
         }
         let gpus = alloc.iter().chain(req.iter()).find_map(|(k, v)| {
             let c = v.parse::<u32>().ok()?;
-            if let Some(t) = k.strip_prefix("gres/gpu:") {
-                Some((Some(t.to_string()), c))
-            } else {
-                (k == "gres/gpu").then_some((None, c))
-            }
+            if let Some(t) = k.strip_prefix("gres/gpu:") { Some((Some(t.to_string()), c)) } else { (k == "gres/gpu").then_some((None, c)) }
         });
         let start = text_time(get("Start"));
         let end = text_time(get("End"));
@@ -539,12 +550,7 @@ pub fn to_run_record(j: &SacctJob, cfg: &ImportConfig) -> Option<RunRecord> {
         count: c.div_ceil(nodes),
     });
     let requested = ResourceSpec {
-        requests: Requests {
-            cpu: (cpus_per_node > 0).then(|| MilliCpu::cores(cpus_per_node)),
-            memory: mem_limit.map(Bytes),
-            gpu,
-            ..Default::default()
-        },
+        requests: Requests { cpu: (cpus_per_node > 0).then(|| MilliCpu::cores(cpus_per_node)), memory: mem_limit.map(Bytes), gpu, ..Default::default() },
         limits: Default::default(),
     };
     let res = Some(cfg.resolution_s);
@@ -570,7 +576,12 @@ pub fn to_run_record(j: &SacctJob, cfg: &ImportConfig) -> Option<RunRecord> {
         Measurement { value: cores, censor: if at_limit { Censor::AtLeast } else { Censor::Exact }, resolution_s: None }
     });
     let gpu_memory_peak = j.steps.iter().filter_map(|s| s.max_gpumem).max().map(|v| Measurement { value: v as f64, censor: Censor::Exact, resolution_s: res });
-    let gpu_util_mean = j.steps.iter().filter_map(|s| s.ave_gpuutil).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).map(|u| (u / 100.0).clamp(0.0, 1.0) as f32);
+    let gpu_util_mean = j
+        .steps
+        .iter()
+        .filter_map(|s| s.ave_gpuutil)
+        .fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b))))
+        .map(|u| (u / 100.0).clamp(0.0, 1.0) as f32);
     let started_at: DateTime<Utc> = Utc.timestamp_opt(start, 0).single()?;
     Some(RunRecord {
         v: 1,
@@ -637,7 +648,8 @@ pub fn verified_groups(jobs: &[SacctJob]) -> BTreeMap<LadderGroup, Vec<u64>> {
 /// OOM and the wrapper's lease. Records are matched by their
 /// `{cluster}:{job id}` invocation. Returns how many records were linked.
 pub fn link_ladders(jobs: &[SacctJob], records: &mut [RunRecord], cfg: &ImportConfig, is_ladder: impl Fn(&Ulid) -> bool) -> usize {
-    let cluster_of: BTreeMap<u64, String> = jobs.iter().map(|j| (j.job_id, if j.cluster.is_empty() { cfg.cluster.clone() } else { j.cluster.clone() })).collect();
+    let cluster_of: BTreeMap<u64, String> =
+        jobs.iter().map(|j| (j.job_id, if j.cluster.is_empty() { cfg.cluster.clone() } else { j.cluster.clone() })).collect();
     let mut n = 0;
     for ((id, task, het), ids) in verified_groups(jobs) {
         if !is_ladder(&id) {
@@ -742,7 +754,10 @@ mod tests {
 
     #[test]
     fn admin_comments() {
-        assert_eq!(parse_admin_comment("rightsizer:01JDZ7Q4W8M7C9B5V3N2X1Y0ZA:verified").unwrap(), (Some(Ulid::from_string("01JDZ7Q4W8M7C9B5V3N2X1Y0ZA").unwrap()), true));
+        assert_eq!(
+            parse_admin_comment("rightsizer:01JDZ7Q4W8M7C9B5V3N2X1Y0ZA:verified").unwrap(),
+            (Some(Ulid::from_string("01JDZ7Q4W8M7C9B5V3N2X1Y0ZA").unwrap()), true)
+        );
         assert_eq!(parse_admin_comment("rightsizer::user").unwrap(), (None, false));
         assert!(parse_admin_comment("something else").is_none());
     }

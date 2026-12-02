@@ -372,7 +372,11 @@ pub fn to_text_edits(src: &str, doc: &YDoc, ops: &[Op]) -> Result<Vec<TextEdit>,
                 let v = get(&patched, &sub_path).cloned().unwrap_or(Value::Null);
                 let close = parent.end.saturating_sub(1);
                 let sep = if entries.is_empty() { "" } else { ", " };
-                edits.push(TextEdit { start: close, end: close, replacement: format!("{sep}{}: {}", yaml::scalar_text(&Value::String(k.clone()), true), yaml::flow_text(&v)) });
+                edits.push(TextEdit {
+                    start: close,
+                    end: close,
+                    replacement: format!("{sep}{}: {}", yaml::scalar_text(&Value::String(k.clone()), true), yaml::flow_text(&v)),
+                });
                 whole.push(sub_path);
             }
             YKind::Map { flow: false, .. } => {
@@ -488,7 +492,10 @@ mod tests {
         let src = "spec:\n  containers:\n  - name: a # main\n    resources:\n      requests:\n        memory: '8Gi' # big\n        cpu: 4\n";
         let out = text_apply(
             src,
-            &[Op::set(path!["spec", "containers", 0, "resources", "requests", "memory"], "4Gi"), Op::set(path!["spec", "containers", 0, "resources", "requests", "cpu"], "2")],
+            &[
+                Op::set(path!["spec", "containers", 0, "resources", "requests", "memory"], "4Gi"),
+                Op::set(path!["spec", "containers", 0, "resources", "requests", "cpu"], "2"),
+            ],
         );
         assert_eq!(out, "spec:\n  containers:\n  - name: a # main\n    resources:\n      requests:\n        memory: '4Gi' # big\n        cpu: 2\n");
     }
@@ -497,7 +504,10 @@ mod tests {
     fn insert_missing_blocks_indented() {
         let src = "spec:\n    containers:\n      - name: a\n        image: x\n      - name: b\n        image: y\n";
         let out = text_apply(src, &[Op::set(path!["spec", "containers", 0, "resources", "requests", "memory"], "4Gi")]);
-        assert_eq!(out, "spec:\n    containers:\n      - name: a\n        image: x\n        resources:\n            requests:\n                memory: 4Gi\n      - name: b\n        image: y\n");
+        assert_eq!(
+            out,
+            "spec:\n    containers:\n      - name: a\n        image: x\n        resources:\n            requests:\n                memory: 4Gi\n      - name: b\n        image: y\n"
+        );
     }
 
     #[test]

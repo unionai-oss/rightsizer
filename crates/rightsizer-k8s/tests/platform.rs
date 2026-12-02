@@ -60,7 +60,14 @@ fn state_from_shapes_nodes_and_quota() {
     let mut prices = BTreeMap::new();
     prices.insert("a2-highgpu-1g".to_string(), 3.67);
     let s = K8sSettings {
-        shapes: vec![NodeShape { name: Some("m6i.2xlarge".into()), cpu: MilliCpu(7910), memory: Bytes::gib(30), gpu: None, price_per_hour: 0.384, host_per_gpu: None }],
+        shapes: vec![NodeShape {
+            name: Some("m6i.2xlarge".into()),
+            cpu: MilliCpu(7910),
+            memory: Bytes::gib(30),
+            gpu: None,
+            price_per_hour: 0.384,
+            host_per_gpu: None,
+        }],
         prices,
         nodes: vec![
             json!({"metadata": {"name": "g1", "labels": {"cloud.google.com/gke-accelerator": "nvidia-tesla-a100", "node.kubernetes.io/instance-type": "a2-highgpu-1g"}},
@@ -75,7 +82,13 @@ fn state_from_shapes_nodes_and_quota() {
         ..settings()
     };
     let ledger = Arc::new(MemoryLedger::default());
-    ledger.reserve(Reservation { namespace: "ml".into(), id: "x".into(), requests: Totals { cpu: 8000, memory: 32 << 30, ..Default::default() }, limits: Totals::default(), at: Utc::now() });
+    ledger.reserve(Reservation {
+        namespace: "ml".into(),
+        id: "x".into(),
+        requests: Totals { cpu: 8000, memory: 32 << 30, ..Default::default() },
+        limits: Totals::default(),
+        at: Utc::now(),
+    });
     let a = K8sAdapter::new(s.clone()).with_ledger(ledger);
     let st = block(a.state(&Tenant::new("prod/ml").unwrap(), &env_with(&s))).unwrap();
     assert_eq!(st.shapes.len(), 3, "duplicate nodes collapse: {:?}", st.shapes);

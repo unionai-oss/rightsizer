@@ -194,8 +194,6 @@ mod tests {
         // Distances 0.5, 1.5, √1.25: the two nearest are 0.5 and √1.25.
         assert!((d - (0.5 + 1.25f64.sqrt()) / 2.0).abs() < 1e-12, "{d}");
         assert_eq!(m.novelty(&f), m.ecdf(d));
-        assert!(
-            NoveltyModel::from_json(r#"{"format":"x","feature_names":[],"mean":[],"scale":[],"reference":[],"k":1,"ecdf":[]}"#).is_err()
-        );
+        assert!(NoveltyModel::from_json(r#"{"format":"x","feature_names":[],"mean":[],"scale":[],"reference":[],"k":1,"ecdf":[]}"#).is_err());
     }
 }

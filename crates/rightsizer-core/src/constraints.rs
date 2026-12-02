@@ -5,8 +5,8 @@
 use crate::grid::Grid;
 use crate::safety::{headroom, same_digest, scale, trusted};
 use crate::types::{
-    AcceleratorId, Axis, Bytes, Constraints, GpuShape, Hold, HoldReason, Limits, MilliCpu, PlatformState, Prior,
-    Requests, RequestModel, RunRecord, RunStatus, Shape,
+    AcceleratorId, Axis, Bytes, Constraints, GpuShape, Hold, HoldReason, Limits, MilliCpu, PlatformState, Prior, RequestModel, Requests, RunRecord, RunStatus,
+    Shape,
 };
 
 /// Tunables of the constraint stage.
@@ -63,10 +63,7 @@ pub fn structural_holds(prior: &Prior, c: &Constraints, distributed: bool, p: &C
         push_hold(&mut holds, h.clone());
     }
     if let Some(g) = r.gpu {
-        push_hold(
-            &mut holds,
-            Hold::new(Axis::GpuCount, if distributed { HoldReason::Distributed } else { HoldReason::GpuCountV1 }),
-        );
+        push_hold(&mut holds, Hold::new(Axis::GpuCount, if distributed { HoldReason::Distributed } else { HoldReason::GpuCountV1 }));
         if g.accel.is_unknown() {
             push_hold(&mut holds, Hold::new(Axis::GpuType, HoldReason::UnknownGpu));
         } else if !p.allow_gpu_type_change {
@@ -202,10 +199,7 @@ pub fn ceiling(state: &PlatformState, c: &Constraints, gpu: Option<GpuShape>, gr
 
 /// Same-digest, trusted, successful records, newest first, at most `k`.
 fn recent_successes<'a>(history: &'a [RunRecord], digest: Option<&'a str>, k: usize, allow_unverified: bool) -> impl Iterator<Item = &'a RunRecord> {
-    history
-        .iter()
-        .filter(move |r| r.status == RunStatus::Succeeded && same_digest(r, digest) && trusted(r, allow_unverified))
-        .take(k)
+    history.iter().filter(move |r| r.status == RunStatus::Succeeded && same_digest(r, digest) && trusted(r, allow_unverified)).take(k)
 }
 
 /// The size-scaled floor (SPEC §7.4 item 4): the largest measured peak among
@@ -214,8 +208,7 @@ pub fn size_scaled_floor(history: &[RunRecord], digest: Option<&str>, b_now: Opt
     recent_successes(history, digest, p.floor_k, p.allow_unverified)
         .filter_map(|r| {
             let m = r.memory_peak?;
-            (m.value.is_finite() && m.value > 0.0)
-                .then(|| m.value * scale(b_now, r.input_bytes()) * headroom(m.resolution_s, false))
+            (m.value.is_finite() && m.value > 0.0).then(|| m.value * scale(b_now, r.input_bytes()) * headroom(m.resolution_s, false))
         })
         .fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b))))
         // Rounded up to a whole MiB so rendered requests stay readable.
@@ -226,11 +219,7 @@ pub fn size_scaled_floor(history: &[RunRecord], digest: Option<&str>, b_now: Opt
 /// among the last K same-digest `Succeeded` records with trust ≥
 /// Authenticated, else the prior.
 pub fn anchor(history: &[RunRecord], digest: Option<&str>, prior_memory: Option<Bytes>, p: &ConstraintParams) -> Option<Bytes> {
-    recent_successes(history, digest, p.anchor_k, p.allow_unverified)
-        .filter_map(|r| r.requested_memory())
-        .min()
-        .map(Bytes)
-        .or(prior_memory)
+    recent_successes(history, digest, p.anchor_k, p.allow_unverified).filter_map(|r| r.requested_memory()).min().map(Bytes).or(prior_memory)
 }
 
 /// The smallest memory the trust region admits on a grid: `max_step_down`

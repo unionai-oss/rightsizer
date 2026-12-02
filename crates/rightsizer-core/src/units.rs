@@ -118,11 +118,7 @@ pub fn parse_k8s_quantity(s: &str) -> Result<Quantity, UnitsError> {
     }
     let bad = || UnitsError::Invalid(s.to_string());
     // Split number from suffix: the number is [+-]?[0-9.]*.
-    let split = t
-        .char_indices()
-        .find(|&(i, c)| !(c.is_ascii_digit() || c == '.' || (i == 0 && (c == '+' || c == '-'))))
-        .map(|(i, _)| i)
-        .unwrap_or(t.len());
+    let split = t.char_indices().find(|&(i, c)| !(c.is_ascii_digit() || c == '.' || (i == 0 && (c == '+' || c == '-')))).map(|(i, _)| i).unwrap_or(t.len());
     let (num, suffix) = t.split_at(split);
     let (negative, mantissa, mut exp10) = parse_decimal(num, s)?;
     let mut pow2 = 0u32;

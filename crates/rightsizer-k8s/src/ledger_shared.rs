@@ -40,7 +40,10 @@ fn totals_of(v: &Value) -> Totals {
 
 /// The explanation line carrying a reservation.
 pub fn encode(r: &Reservation) -> String {
-    format!("{PREFIX}{}", json!({"ns": r.namespace, "id": r.id, "requests": totals_json(&r.requests), "limits": totals_json(&r.limits), "at": r.at.to_rfc3339()}))
+    format!(
+        "{PREFIX}{}",
+        json!({"ns": r.namespace, "id": r.id, "requests": totals_json(&r.requests), "limits": totals_json(&r.limits), "at": r.at.to_rfc3339()})
+    )
 }
 
 /// Parse an explanation line.
@@ -185,7 +188,13 @@ mod tests {
     #[test]
     fn round_trips_and_sums() {
         let now = Utc::now();
-        let r = Reservation { namespace: "ml".into(), id: "01J".into(), requests: Totals { cpu: 500, memory: 1 << 30, ..Default::default() }, limits: Totals::default(), at: now };
+        let r = Reservation {
+            namespace: "ml".into(),
+            id: "01J".into(),
+            requests: Totals { cpu: 500, memory: 1 << 30, ..Default::default() },
+            limits: Totals::default(),
+            at: now,
+        };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(back.namespace, "ml");
         assert_eq!(back.requests, r.requests);
@@ -203,7 +212,13 @@ mod tests {
         let l = SharedLedger::default();
         l.set_peers(2);
         assert_eq!(ReservationLedger::peers(&l), 2);
-        let r = Reservation { namespace: "ml".into(), id: "01J".into(), requests: Totals { memory: 1 << 30, ..Default::default() }, limits: Totals::default(), at: now };
+        let r = Reservation {
+            namespace: "ml".into(),
+            id: "01J".into(),
+            requests: Totals { memory: 1 << 30, ..Default::default() },
+            limits: Totals::default(),
+            at: now,
+        };
         l.reserve(r.clone());
         assert_eq!(l.unsynced("ml", now).0.memory, 1 << 30, "not in the log yet");
         l.set_remote_at(vec![r.clone()], now + Duration::seconds(3));

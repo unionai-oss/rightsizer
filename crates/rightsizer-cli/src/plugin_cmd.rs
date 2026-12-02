@@ -83,7 +83,9 @@ pub async fn run(cfg: &Config, args: Vec<String>, out: Format) -> Result<(), Fai
             }
             let name = name.ok_or_else(usage)?;
             let found = discovery::find(&name, &cfg.plugins, mode, path.as_deref()).map_err(Fail::other)?;
-            let dir = fixtures.or_else(|| discovery::fixtures_dir(&found)).ok_or_else(|| Fail::parse(format!("no fixtures for {name}: pass --fixtures DIR (valid/*.json, invalid/*.json)")))?;
+            let dir = fixtures
+                .or_else(|| discovery::fixtures_dir(&found))
+                .ok_or_else(|| Fail::parse(format!("no fixtures for {name}: pass --fixtures DIR (valid/*.json, invalid/*.json)")))?;
             let fx = conformance::load_fixtures(&dir).map_err(Fail::parse)?;
             let mut spec = found.spec();
             if let Some(d) = deadline {

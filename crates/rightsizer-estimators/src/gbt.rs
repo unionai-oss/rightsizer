@@ -215,7 +215,11 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let (t, n) = (d.join("t.json"), d.join("n.json"));
         std::fs::write(&t, model_json()).unwrap();
-        std::fs::write(&n, r#"{"format":"rightsizer-novelty/1","features":"features-v2","feature_names":["a"],"mean":[0],"scale":[1],"reference":[[0]],"k":1,"ecdf":[0.5]}"#).unwrap();
+        std::fs::write(
+            &n,
+            r#"{"format":"rightsizer-novelty/1","features":"features-v2","feature_names":["a"],"mean":[0],"scale":[1],"reference":[[0]],"k":1,"ecdf":[0.5]}"#,
+        )
+        .unwrap();
         assert!(Gbt::load(&t, Some(&n)).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }

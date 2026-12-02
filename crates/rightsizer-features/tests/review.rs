@@ -15,8 +15,8 @@ use futures::stream::BoxStream;
 use object_store::memory::InMemory;
 use object_store::path::Path;
 use object_store::{
-    CopyOptions, GetOptions, GetResult, GetResultPayload, ListResult, MultipartUpload, ObjectMeta, ObjectStore, ObjectStoreExt,
-    PutMultipartOptions, PutOptions, PutPayload, PutResult, Result,
+    CopyOptions, GetOptions, GetResult, GetResultPayload, ListResult, MultipartUpload, ObjectMeta, ObjectStore, ObjectStoreExt, PutMultipartOptions,
+    PutOptions, PutPayload, PutResult, Result,
 };
 use rightsizer_core::{CodeRef, ContextSeed, InputRef, PlatformRef, Prior, ScalarValue, UnitId, WorkloadKey};
 use rightsizer_features::readers::{ReadOptions, read_inputs_with};
@@ -160,7 +160,19 @@ async fn manifest_string_extras_are_redacted_for_remote() {
     seed.manifest.extra.insert("image".into(), ScalarValue::Str("123456789012.dkr.ecr.us-east-1.amazonaws.com/secret-team/model:v7".into()));
     seed.manifest.extra.insert("replicas".into(), ScalarValue::Int(3));
     let r = OneStore::new(Arc::new(InMemory::new()));
-    let ctx = build_context(&seed, key(), UnitId("main".into()), Prior::default(), PlatformRef::new("k8s"), vec![], &Default::default(), &Privacy::default(), ReadBudget::default(), &r as &dyn StoreResolver).await;
+    let ctx = build_context(
+        &seed,
+        key(),
+        UnitId("main".into()),
+        Prior::default(),
+        PlatformRef::new("k8s"),
+        vec![],
+        &Default::default(),
+        &Privacy::default(),
+        ReadBudget::default(),
+        &r as &dyn StoreResolver,
+    )
+    .await;
     assert!(ctx.manifest.extra.contains_key("image"), "in-process estimators see everything");
     let out = redact_for_remote(&ctx, &Privacy::default());
     assert!(!out.manifest.extra.contains_key("image"), "image string sent to a remote estimator");
@@ -193,7 +205,19 @@ async fn code_path_device_is_not_read() {
     let r = OneStore::new(Arc::new(InMemory::new()));
     let budget = ReadBudget { per_context: Duration::from_millis(400), ..ReadBudget::default() };
     let t = Instant::now();
-    let ctx = build_context(&seed, key(), UnitId("main".into()), Prior::default(), PlatformRef::new("k8s"), vec![], &Default::default(), &Privacy::default(), budget, &r as &dyn StoreResolver).await;
+    let ctx = build_context(
+        &seed,
+        key(),
+        UnitId("main".into()),
+        Prior::default(),
+        PlatformRef::new("k8s"),
+        vec![],
+        &Default::default(),
+        &Privacy::default(),
+        budget,
+        &r as &dyn StoreResolver,
+    )
+    .await;
     assert!(ctx.code.is_none());
     assert!(t.elapsed() < Duration::from_millis(200), "read /dev/zero for {:?}", t.elapsed());
 }
@@ -256,7 +280,19 @@ async fn build_context_keeps_env_salt() {
     unsafe { std::env::set_var(rightsizer_features::privacy::DEFAULT_SALT_ENV, "env-salt") };
     let seed = ContextSeed { inputs: vec![InputRef { bytes: Some(10), ..input("x", "mem://nope/x.bin") }], ..ContextSeed::default() };
     let r = OneStore::new(Arc::new(InMemory::new()));
-    let ctx = build_context(&seed, key(), UnitId("main".into()), Prior::default(), PlatformRef::new("k8s"), vec![], &Default::default(), &Privacy::default(), ReadBudget::default(), &r as &dyn StoreResolver).await;
+    let ctx = build_context(
+        &seed,
+        key(),
+        UnitId("main".into()),
+        Prior::default(),
+        PlatformRef::new("k8s"),
+        vec![],
+        &Default::default(),
+        &Privacy::default(),
+        ReadBudget::default(),
+        &r as &dyn StoreResolver,
+    )
+    .await;
     assert_eq!(ctx.inputs[0].uri_hash.as_deref(), Some(rightsizer_features::uri_hash("mem://nope/x.bin", "env-salt").as_str()));
     let direct = read_inputs_with(&seed.inputs, &r, &ReadOptions::default()).await;
     assert_eq!(direct[0].uri_hash, ctx.inputs[0].uri_hash);

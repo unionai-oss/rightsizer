@@ -31,8 +31,7 @@ pub enum Axis {
 
 impl Axis {
     /// Every axis, in canonical order.
-    pub const ALL: [Axis; 6] =
-        [Axis::Memory, Axis::Cpu, Axis::GpuCount, Axis::GpuType, Axis::EphemeralStorage, Axis::Shm];
+    pub const ALL: [Axis; 6] = [Axis::Memory, Axis::Cpu, Axis::GpuCount, Axis::GpuType, Axis::EphemeralStorage, Axis::Shm];
 
     /// Canonical `snake_case` name.
     pub fn as_str(self) -> &'static str {

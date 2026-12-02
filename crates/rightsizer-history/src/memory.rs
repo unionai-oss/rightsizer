@@ -11,9 +11,7 @@ use rightsizer_core::breaker::{BreakerObjects, BreakerScope, Control, Reset, Tri
 use rightsizer_core::{AttemptRecord, Decision, Lease, RunRecord, RunStatus, WorkloadKey};
 use ulid::Ulid;
 
-use crate::{
-    Backend, CompactOptions, CompactReport, DecisionFilter, HistoryStore, PutOutcome, Role, StoreError, StoreInfo, dedup_key,
-};
+use crate::{Backend, CompactOptions, CompactReport, DecisionFilter, HistoryStore, PutOutcome, Role, StoreError, StoreInfo, dedup_key};
 
 #[derive(Default)]
 struct Inner {
@@ -233,7 +231,14 @@ mod tests {
     async fn trips_resets_and_credentials() {
         let s = MemoryStore { client_credentials: true, ..Default::default() };
         let scope = BreakerScope::Fleet;
-        let trip = Trip { v: 1, id: Ulid::from_parts(1, 1), scope: scope.clone(), at: DateTime::from_timestamp(10, 0).unwrap(), reason: TripReason::Manual, detail: None };
+        let trip = Trip {
+            v: 1,
+            id: Ulid::from_parts(1, 1),
+            scope: scope.clone(),
+            at: DateTime::from_timestamp(10, 0).unwrap(),
+            reason: TripReason::Manual,
+            detail: None,
+        };
         s.breaker_trip(&trip).await.unwrap();
         assert!(s.breaker_trip(&trip).await.is_err(), "If-None-Match: *");
         assert!(s.breaker_get(&scope).await.unwrap().is_open());

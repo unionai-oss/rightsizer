@@ -27,7 +27,8 @@ pub fn allowed(allow: &BTreeMap<String, Vec<String>>, namespace: &str, uri: &str
 pub async fn run(mut rx: tokio::sync::mpsc::Receiver<PrefetchJob>, cache: Arc<InputCache>, engine: Engine, allow: BTreeMap<String, Vec<String>>) {
     let resolver = engine.resolver().clone();
     while let Some(job) = rx.recv().await {
-        let refs: Vec<_> = job.refs.iter().filter(|r| r.uri.as_deref().is_some_and(|u| allowed(&allow, &job.namespace, u) && cache.get(u).is_none())).cloned().collect();
+        let refs: Vec<_> =
+            job.refs.iter().filter(|r| r.uri.as_deref().is_some_and(|u| allowed(&allow, &job.namespace, u) && cache.get(u).is_none())).cloned().collect();
         if refs.is_empty() {
             continue;
         }

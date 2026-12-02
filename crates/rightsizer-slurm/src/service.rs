@@ -327,11 +327,21 @@ impl SlurmService {
         let account = t.as_str().split('/').nth(1).map(unescape_segment).unwrap_or_default();
         let cluster = t.as_str().split('/').next().map(unescape_segment).unwrap_or_default();
         let live = self.live.read().unwrap_or_else(|e| e.into_inner());
-        live.settings.inventory.assocs.iter().any(|a| a.account == account && a.user.as_deref() == Some(user.as_str()) && (a.cluster.is_empty() || a.cluster == cluster))
+        live.settings
+            .inventory
+            .assocs
+            .iter()
+            .any(|a| a.account == account && a.user.as_deref() == Some(user.as_str()) && (a.cluster.is_empty() || a.cluster == cluster))
     }
 
     /// `decide {kind: "slurm"}`.
-    pub async fn decide(&self, engine: &Engine, p: DecideParams, who: &Identity, config_allows: &(dyn Fn(&str) -> bool + Sync)) -> Result<DecideResult, ServiceError> {
+    pub async fn decide(
+        &self,
+        engine: &Engine,
+        p: DecideParams,
+        who: &Identity,
+        config_allows: &(dyn Fn(&str) -> bool + Sync),
+    ) -> Result<DecideResult, ServiceError> {
         if self.stale() {
             // First call (or overdue): refresh inline; later ones run in the background.
             if self.live.read().unwrap_or_else(|e| e.into_inner()).refreshed.is_none() {
@@ -355,13 +365,22 @@ impl SlurmService {
             settings: settings.to_env_settings(),
         };
         let batch = matches!(parsed.kind, NativeKind::Sbatch | NativeKind::Document) || parsed.cmd.as_deref().is_none_or(|c| c == "sbatch");
-        let target = BuiltIn { adapter: Arc::new(SlurmAdapter::new(settings.clone())), model: Some(Arc::new(SlurmPlatform::new(settings.clone())) as Arc<dyn PlatformModel>) };
+        let target = BuiltIn {
+            adapter: Arc::new(SlurmAdapter::new(settings.clone())),
+            model: Some(Arc::new(SlurmPlatform::new(settings.clone())) as Arc<dyn PlatformModel>),
+        };
         let mut policy = Policy::default();
         if !batch {
             policy.max_mode = Some(Mode::Recommend);
         }
         let opts = ComposeOptions { mode: p.mode, budget_ms: Some(p.deadline_ms.unwrap_or(800)), dry_run: p.dry_run, attempt: p.attempt.clone(), policy };
-        let authorize = |t: &Tenant| if self.allowed(t, who, config_allows) { Ok(()) } else { Err(format!("uid {} ({}) may not act for slurm://{}", who.uid, who.user.as_deref().unwrap_or("?"), t.as_str())) };
+        let authorize = |t: &Tenant| {
+            if self.allowed(t, who, config_allows) {
+                Ok(())
+            } else {
+                Err(format!("uid {} ({}) may not act for slurm://{}", who.uid, who.user.as_deref().unwrap_or("?"), t.as_str()))
+            }
+        };
         let mut c = match decide_native(engine, &target, &p.native, &env, &opts, &authorize).await {
             Ok(c) => c,
             Err(ComposeError::Forbidden(m)) => return Err(ServiceError::Forbidden(m)),
@@ -375,7 +394,9 @@ impl SlurmService {
             } else {
                 let ids: Vec<Ulid> = c.decisions.iter().map(|d| d.id).collect();
                 let expiry = chrono::Utc::now().timestamp().max(0) as u64 + self.cfg.token_ttl_s;
-                match self.keys().and_then(|ring| sign_patched(&p.native, &c.patch, who.uid, &account, &ids, expiry, &ring).map_err(|e| ServiceError::Internal(e.to_string()))) {
+                match self.keys().and_then(|ring| {
+                    sign_patched(&p.native, &c.patch, who.uid, &account, &ids, expiry, &ring).map_err(|e| ServiceError::Internal(e.to_string()))
+                }) {
                     Ok(t) => token = Some(t),
                     Err(e) => {
                         tracing::warn!(error = %e, "cannot sign: submitting unchanged");
@@ -392,7 +413,13 @@ impl SlurmService {
     /// submission escalated along the ladder of enforced decisions the
     /// caller may act for: memory in `[applied, max(prior, applied ×
     /// factor^steps)]`, CPU and GPU unchanged from the decision.
-    pub async fn sign(&self, engine: &Engine, p: SignParams, who: &Identity, config_allows: &(dyn Fn(&str) -> bool + Sync)) -> Result<SignResult, ServiceError> {
+    pub async fn sign(
+        &self,
+        engine: &Engine,
+        p: SignParams,
+        who: &Identity,
+        config_allows: &(dyn Fn(&str) -> bool + Sync),
+    ) -> Result<SignResult, ServiceError> {
         if p.kind != "slurm" {
             return Err(ServiceError::Invalid(format!("sign: kind {:?} is not slurm", p.kind)));
         }
@@ -403,7 +430,12 @@ impl SlurmService {
         }
         let mut decisions: Vec<Decision> = Vec::new();
         for id in &p.decision_ids {
-            let d = engine.store().decision(*id).await.map_err(|e| ServiceError::Internal(e.to_string()))?.ok_or_else(|| ServiceError::Invalid(format!("unknown decision {id}")))?;
+            let d = engine
+                .store()
+                .decision(*id)
+                .await
+                .map_err(|e| ServiceError::Internal(e.to_string()))?
+                .ok_or_else(|| ServiceError::Invalid(format!("unknown decision {id}")))?;
             if !self.allowed(&d.key.tenant, who, config_allows) {
                 return Err(ServiceError::Forbidden(format!("uid {} may not act for {}", who.uid, d.key)));
             }
@@ -498,7 +530,8 @@ mod tests {
         {
             let mut l = svc.live.write().unwrap();
             l.default_accounts.insert("alice".into(), "mlteam".into());
-            l.settings.inventory.assocs = parse_sacctmgr_assoc("Cluster|Account|User|Partition|GrpTRES|MaxTRES|MaxTRESPerNode|QOS|Def QOS\nrsz-it|mlteam|alice||||||\n");
+            l.settings.inventory.assocs =
+                parse_sacctmgr_assoc("Cluster|Account|User|Partition|GrpTRES|MaxTRES|MaxTRESPerNode|QOS|Def QOS\nrsz-it|mlteam|alice||||||\n");
         }
         assert_eq!(svc.account_for(None, Some("alice")), "mlteam");
         assert_eq!(svc.account_for(Some("Other"), Some("alice")), "other");

@@ -219,7 +219,10 @@ async fn conversion_rules() {
     assert_eq!(out.job.components[0].value("mem-per-gpu"), Some("3334"));
     // GPU type change, typed form only, through the site gres table; count held when distributed.
     let n = one("#!/bin/sh\n#SBATCH --gres=gpu:a100:2,shard:1\n#SBATCH -p gpu\n");
-    let sp = ResourceSpec { requests: Requests { gpu: Some(GpuShape { accel: AcceleratorId::H100_80G, count: 1 }), ..Default::default() }, limits: Default::default() };
+    let sp = ResourceSpec {
+        requests: Requests { gpu: Some(GpuShape { accel: AcceleratorId::H100_80G, count: 1 }), ..Default::default() },
+        limits: Default::default(),
+    };
     let p = a.render(&n, &[(UnitId("job".into()), sp.clone())]).await.unwrap();
     let out = parse_native(&apply_patch(&n, &p).unwrap()).unwrap();
     assert_eq!(out.job.components[0].value("gres"), Some("gpu:h100:1,shard:1"));
@@ -281,7 +284,10 @@ async fn s2_never_mixes_mem_forms() {
 #[tokio::test]
 async fn s2_gpu_count_held_multinode() {
     let a = adapter();
-    let more = |n| ResourceSpec { requests: Requests { gpu: Some(GpuShape { accel: AcceleratorId::H100_80G, count: n }), ..Default::default() }, limits: Default::default() };
+    let more = |n| ResourceSpec {
+        requests: Requests { gpu: Some(GpuShape { accel: AcceleratorId::H100_80G, count: n }), ..Default::default() },
+        limits: Default::default(),
+    };
     for s in [
         "#!/bin/sh\n#SBATCH -N 2 --gpus-per-node=h100:8\n",
         "#!/bin/sh\n#SBATCH -n 4 --gpus-per-task=h100:1\n",

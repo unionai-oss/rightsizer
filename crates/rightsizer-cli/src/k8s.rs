@@ -275,7 +275,9 @@ pub async fn platform(cfg: &Config, args: Vec<String>, out: Format) -> Res {
             let token = match (&a.token_file, a.allow_unauthenticated) {
                 (Some(p), _) => Some(cluster::node_agent::read_token(p).map_err(Fail::config)?),
                 (None, true) => None,
-                (None, false) => return Err(Fail::config("node-agent: --token-file (or RSZ_NODE_AGENT_TOKEN_FILE) is required; --allow-unauthenticated for development")),
+                (None, false) => {
+                    return Err(Fail::config("node-agent: --token-file (or RSZ_NODE_AGENT_TOKEN_FILE) is required; --allow-unauthenticated for development"));
+                }
             };
             let client = kube_client().await?;
             let o = cluster::node_agent::AgentOptions {
@@ -366,7 +368,8 @@ async fn serve(cfg: &Config, a: ServeArgs) -> Res {
     // One engine for the webhook (a server: no local input paths, SPEC §14)
     // and the watcher (the only outcome writer here; its records come from
     // the API server's authenticated namespaces: `verified`, SPEC §8.2).
-    let engine = Engine::builder(cfg.clone()).role(Role::Client).server(true).max_ingest_trust(rightsizer_core::Trust::Verified).build().await.map_err(Fail::config)?;
+    let engine =
+        Engine::builder(cfg.clone()).role(Role::Client).server(true).max_ingest_trust(rightsizer_core::Trust::Verified).build().await.map_err(Fail::config)?;
     if let Some(e) = engine.config_error() {
         eprintln!("rsz: warning: {e}; every admission keeps the prior (S1)");
     }
@@ -389,7 +392,9 @@ async fn serve(cfg: &Config, a: ServeArgs) -> Res {
     let (tx, rx) = tokio::sync::mpsc::channel(1024);
     let cache = Arc::new(InputCache::default());
     let admitter = Arc::new(
-        Admitter::new(engine.clone(), adapter, base.clone(), Arc::new(view.clone()) as Arc<dyn ClusterView>, opts).with_prefetch(tx, cache.clone()).with_shared_ledger(shared),
+        Admitter::new(engine.clone(), adapter, base.clone(), Arc::new(view.clone()) as Arc<dyn ClusterView>, opts)
+            .with_prefetch(tx, cache.clone())
+            .with_shared_ledger(shared),
     );
     tokio::spawn(prefetch::run(rx, cache, engine.clone(), k.inputs.allow.clone()));
     if let Some(p) = &k.signing_key_file {
@@ -483,7 +488,12 @@ async fn restore(cfg: &Config, file: Option<String>, target: Option<String>, ns:
             for o in &objs {
                 match live::restored(&adapter, o) {
                     Ok((v, r)) => {
-                        eprintln!("restored {} unit(s) of {}/{}", r.units.len(), o.get("kind").and_then(Value::as_str).unwrap_or("?"), o.pointer("/metadata/name").and_then(Value::as_str).unwrap_or("?"));
+                        eprintln!(
+                            "restored {} unit(s) of {}/{}",
+                            r.units.len(),
+                            o.get("kind").and_then(Value::as_str).unwrap_or("?"),
+                            o.pointer("/metadata/name").and_then(Value::as_str).unwrap_or("?")
+                        );
                         restored.push(v);
                     }
                     Err(e) => {
@@ -572,9 +582,8 @@ pub async fn apply(cfg: &Config, file: &str, out_path: Option<PathBuf>, diff: bo
         inputs.apply_to(&mut settings);
     }
     let env = AdapterEnv { cluster: cfg.k8s.cluster.clone(), settings: settings.clone(), ..Default::default() };
-    let adapter = K8sAdapter::new(rightsizer_k8s::K8sSettings::from_env(&env).map_err(Fail::config)?).with_keys(
-        runtime::load_keys(cfg.k8s.signing_key_file.as_ref().expect("checked")).map_err(Fail::config)?,
-    );
+    let adapter = K8sAdapter::new(rightsizer_k8s::K8sSettings::from_env(&env).map_err(Fail::config)?)
+        .with_keys(runtime::load_keys(cfg.k8s.signing_key_file.as_ref().expect("checked")).map_err(Fail::config)?);
     // `--watch` records come from the API server (`live::watch`): verified.
     let engine = Engine::builder(cfg.clone()).role(Role::Client).max_ingest_trust(rightsizer_core::Trust::Verified).build().await.map_err(Fail::config)?;
     let exs = adapter.extract_documents(&native, &env).map_err(|e| Fail::parse(e.to_string()))?;
@@ -587,7 +596,8 @@ pub async fn apply(cfg: &Config, file: &str, out_path: Option<PathBuf>, diff: bo
             return Err(Fail::other(format!("not sized: {}", serde_json::to_string(s).unwrap_or_default())));
         }
         let o = live::WatchOptions { namespace: ns, timeout: Duration::from_secs(1800), poll: Duration::from_secs(2) };
-        let rep = live::apply_watch(client.as_ref().expect("client"), &engine, &adapter, &env, &objs[0], &ex.units, &ex.tenant, &o).await.map_err(Fail::other)?;
+        let rep =
+            live::apply_watch(client.as_ref().expect("client"), &engine, &adapter, &env, &objs[0], &ex.units, &ex.tenant, &o).await.map_err(Fail::other)?;
         engine.flush().await;
         let v = serde_json::to_value(&rep).unwrap_or_default();
         crate::output::value(&v, out, || {
@@ -614,7 +624,17 @@ pub async fn apply(cfg: &Config, file: &str, out_path: Option<PathBuf>, diff: bo
     engine.flush().await;
     let mode = runtime::render_mode(&all);
     let rendered = adapter
-        .render_with(&native, &RenderRequest { mode: mode.max(Mode::Recommend), decision_id: all.first().map(|(_, d)| d.id.to_string()), units: runtime::render_units(&all, mode), annotate: true, output: Output::TextEdits, namespace: env.namespace.clone() })
+        .render_with(
+            &native,
+            &RenderRequest {
+                mode: mode.max(Mode::Recommend),
+                decision_id: all.first().map(|(_, d)| d.id.to_string()),
+                units: runtime::render_units(&all, mode),
+                annotate: true,
+                output: Output::TextEdits,
+                namespace: env.namespace.clone(),
+            },
+        )
         .map_err(|e| Fail::other(e.to_string()))?;
     let new_text = match &rendered.patch {
         Patch::TextEdits { edits } => rightsizer_plugin::apply_text_edits(&text, edits).map_err(|e| Fail::other(e.to_string()))?,
@@ -660,7 +680,9 @@ pub async fn import(cfg: &Config, args: Vec<String>, out: Format) -> Res {
     let since = humantime::parse_duration(&a.since).map_err(|e| Fail::parse(format!("--since: {e}")))?;
     let cluster = cfg.k8s.cluster.clone().ok_or_else(|| Fail::config("[k8s] cluster is required (tenant prefix)"))?;
     let p = prom::Prom::new(&url).map_err(Fail::config)?;
-    let recs = prom::import(&p, &prom::ImportOptions { cluster, namespace: a.namespace.clone(), since, scrape_s: a.scrape_interval.max(1), at: None }).await.map_err(Fail::other)?;
+    let recs = prom::import(&p, &prom::ImportOptions { cluster, namespace: a.namespace.clone(), since, scrape_s: a.scrape_interval.max(1), at: None })
+        .await
+        .map_err(Fail::other)?;
     if a.dry_run {
         for r in &recs {
             println!("{}", serde_json::to_string(r).unwrap_or_default());

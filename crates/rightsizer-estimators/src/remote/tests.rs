@@ -272,8 +272,7 @@ async fn coalesces_distinct_requests_into_batches() {
     let before = mock.estimate_calls().len();
     let all = futures::future::join_all(ctxs.iter().map(|c| r.estimate(c))).await;
     assert!(all.iter().all(|x| x.is_ok()));
-    let sizes: Vec<usize> =
-        mock.estimate_calls()[before..].iter().map(|c| c.1["contexts"].as_array().map(|a| a.len()).unwrap_or(1)).collect();
+    let sizes: Vec<usize> = mock.estimate_calls()[before..].iter().map(|c| c.1["contexts"].as_array().map(|a| a.len()).unwrap_or(1)).collect();
     assert_eq!(sizes.iter().sum::<usize>(), 8);
     assert!(sizes.iter().all(|&s| s <= 3) && sizes.len() == 3, "{sizes:?}");
 }
@@ -451,7 +450,10 @@ async fn oversized_bodies_are_refused() {
     let r = RemoteEstimator::connect(c).await.unwrap();
     assert_eq!(r.info().id, "mock", "a small /v1/info body is fine");
     let big = "x".repeat(64 * 1024);
-    mock.script.lock().unwrap().push_back((200, json!({"estimate": {"v": 1, "kind": "demand", "provenance": {"estimator": big, "version": "3", "grid": "rs-grid-v1"}}})));
+    mock.script
+        .lock()
+        .unwrap()
+        .push_back((200, json!({"estimate": {"v": 1, "kind": "demand", "provenance": {"estimator": big, "version": "3", "grid": "rs-grid-v1"}}})));
     let e = r.estimate(&ctx(7)).await.unwrap_err();
     assert!(matches!(&e, EstimateError::Protocol(m) if m.contains("cap")), "{e:?}");
     // Under the cap: fine.

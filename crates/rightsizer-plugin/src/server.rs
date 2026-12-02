@@ -359,7 +359,14 @@ pub fn peer_of(s: &tokio::net::UnixStream) -> Caller {
 /// Accept connections until `shutdown` turns true, then wait up to
 /// `grace` for open connections to finish their in-flight requests.
 /// Removes the socket file on exit.
-pub async fn serve_unix(listener: tokio::net::UnixListener, path: PathBuf, handler: Arc<dyn Handler>, opts: ServerOptions, mut shutdown: watch::Receiver<bool>, grace: Duration) {
+pub async fn serve_unix(
+    listener: tokio::net::UnixListener,
+    path: PathBuf,
+    handler: Arc<dyn Handler>,
+    opts: ServerOptions,
+    mut shutdown: watch::Receiver<bool>,
+    grace: Duration,
+) {
     let mut conns = tokio::task::JoinSet::new();
     let per_uid: Arc<Mutex<HashMap<Option<u32>, usize>>> = Arc::new(Mutex::new(HashMap::new()));
     loop {
@@ -483,7 +490,14 @@ mod tests {
     #[async_trait]
     impl Handler for Echo {
         fn info(&self) -> InitializeResult {
-            InitializeResult { protocol: String::new(), kind: "rightsizer".into(), version: "test".into(), methods: vec!["echo".into()], native_media_types: vec![], concurrency: Some(4) }
+            InitializeResult {
+                protocol: String::new(),
+                kind: "rightsizer".into(),
+                version: "test".into(),
+                methods: vec!["echo".into()],
+                native_media_types: vec![],
+                concurrency: Some(4),
+            }
         }
         async fn call(&self, m: &str, params: Value, ctx: &Ctx) -> Result<Value, RpcError> {
             match m {
@@ -503,7 +517,14 @@ mod tests {
         let (client, server) = tokio::io::duplex(1 << 20);
         let (sr, sw) = tokio::io::split(server);
         let (_tx, rx) = watch::channel(false);
-        let t = tokio::spawn(serve_connection(sr, sw, Arc::new(Echo), Caller { uid: Some(7), gid: None, pid: None, transport: Transport::Memory }, ServerOptions::default(), rx));
+        let t = tokio::spawn(serve_connection(
+            sr,
+            sw,
+            Arc::new(Echo),
+            Caller { uid: Some(7), gid: None, pid: None, transport: Transport::Memory },
+            ServerOptions::default(),
+            rx,
+        ));
         let (cr, mut cw) = tokio::io::split(client);
         for l in lines {
             cw.write_all(l.as_bytes()).await.unwrap();
@@ -593,11 +614,27 @@ mod tests {
 
     #[tokio::test]
     async fn http_bodies() {
-        let v = serve_body(br#"{"jsonrpc":"2.0","id":3,"method":"echo","params":{"a":1}}"#, Arc::new(Echo), Caller::anonymous(Transport::Http), ServerOptions::default()).await.unwrap();
+        let v = serve_body(
+            br#"{"jsonrpc":"2.0","id":3,"method":"echo","params":{"a":1}}"#,
+            Arc::new(Echo),
+            Caller::anonymous(Transport::Http),
+            ServerOptions::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(v["result"]["params"]["a"], 1);
-        let b = serve_body(br#"[{"jsonrpc":"2.0","id":1,"method":"echo"},{"jsonrpc":"2.0","id":2,"method":"echo"}]"#, Arc::new(Echo), Caller::anonymous(Transport::Http), ServerOptions::default()).await.unwrap();
+        let b = serve_body(
+            br#"[{"jsonrpc":"2.0","id":1,"method":"echo"},{"jsonrpc":"2.0","id":2,"method":"echo"}]"#,
+            Arc::new(Echo),
+            Caller::anonymous(Transport::Http),
+            ServerOptions::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(b.as_array().unwrap().len(), 2);
-        assert!(serve_body(br#"{"jsonrpc":"2.0","method":"echo"}"#, Arc::new(Echo), Caller::anonymous(Transport::Http), ServerOptions::default()).await.is_none());
+        assert!(
+            serve_body(br#"{"jsonrpc":"2.0","method":"echo"}"#, Arc::new(Echo), Caller::anonymous(Transport::Http), ServerOptions::default()).await.is_none()
+        );
     }
 
     #[tokio::test]

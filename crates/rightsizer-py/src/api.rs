@@ -8,8 +8,7 @@ use std::sync::Arc;
 use rightsizer_core::decide::prior_decision;
 use rightsizer_core::units;
 use rightsizer_core::{
-    Constraints, Decision, DecisionInput, DecisionParams, Grid, Mode, PlatformRef, PlatformState, Prior, PriorReason, UnitId, WorkloadContext,
-    WorkloadKey,
+    Constraints, Decision, DecisionInput, DecisionParams, Grid, Mode, PlatformRef, PlatformState, Prior, PriorReason, UnitId, WorkloadContext, WorkloadKey,
 };
 use rightsizer_engine::config::{CONFIG_ENV, ConfigEnv, apply_env_overrides};
 use rightsizer_engine::{Config, ContextInput, DecideRequest, Engine, OutcomeReport, Policy, ReplayOptions};
@@ -134,7 +133,9 @@ pub fn invalid_request_decision(json: &str, error: &str) -> Decision {
     let key = pick(&["context", "key"], &["context", "context", "key"])
         .and_then(|k| serde_json::from_value::<WorkloadKey>(k).ok())
         .unwrap_or_else(|| WorkloadKey::parse(INVALID_KEY).expect("valid fallback key"));
-    let unit = pick(&["context", "unit"], &["context", "context", "unit"]).and_then(|u| serde_json::from_value::<UnitId>(u).ok()).unwrap_or_else(|| UnitId("main".into()));
+    let unit = pick(&["context", "unit"], &["context", "context", "unit"])
+        .and_then(|u| serde_json::from_value::<UnitId>(u).ok())
+        .unwrap_or_else(|| UnitId("main".into()));
     let prior = pick(&["context", "prior"], &["context", "context", "prior"]).and_then(|p| serde_json::from_value::<Prior>(p).ok()).unwrap_or_default();
     let mode = get(&v, &["policy", "mode"]).and_then(|m| serde_json::from_value::<Mode>(m.clone()).ok()).unwrap_or(Mode::Recommend).min(Mode::Recommend);
     let ctx = WorkloadContext {

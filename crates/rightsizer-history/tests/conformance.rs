@@ -378,7 +378,9 @@ mod cases {
         let tasks: Vec<_> = (0..8)
             .map(|i| {
                 let s = s.clone();
-                tokio::spawn(async move { s.attempt_close_lease(&k1(), "race", Utc::now(), if i % 2 == 0 { RunStatus::Succeeded } else { RunStatus::Failed }).await })
+                tokio::spawn(async move {
+                    s.attempt_close_lease(&k1(), "race", Utc::now(), if i % 2 == 0 { RunStatus::Succeeded } else { RunStatus::Failed }).await
+                })
             })
             .collect();
         for t in tasks {

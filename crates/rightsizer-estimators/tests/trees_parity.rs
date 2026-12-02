@@ -20,9 +20,7 @@ use rightsizer_estimators::trees::{TreeModel, axis_by_name};
 use serde::Deserialize;
 
 fn dir() -> PathBuf {
-    std::env::var_os("RIGHTSIZER_TREES_FIXTURES")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"))
+    std::env::var_os("RIGHTSIZER_TREES_FIXTURES").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"))
 }
 
 fn read(name: &str) -> String {

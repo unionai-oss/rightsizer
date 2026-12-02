@@ -42,7 +42,8 @@ use rightsizer_engine::{Config, Engine};
 use rightsizer_plugin::client::{PluginAdapter, PluginClient};
 use rightsizer_plugin::compose::{BuiltIn, ComposeError, ComposeOptions, Target, decide_native};
 use rightsizer_plugin::protocol::{
-    DecideParams, ErrorCode, InitializeResult, LatencySummary, LeaseAction, LeaseParams, OutcomeParams, OutcomeResult, PROTOCOL, RpcError, SignParams, StatusResult, method,
+    DecideParams, ErrorCode, InitializeResult, LatencySummary, LeaseAction, LeaseParams, OutcomeParams, OutcomeResult, PROTOCOL, RpcError, SignParams,
+    StatusResult, method,
 };
 use rightsizer_plugin::rpc::{self, codes};
 use rightsizer_plugin::server::{self, Caller, Ctx, Handler, ServerOptions, Transport, invalid_params, method_not_found};
@@ -200,7 +201,11 @@ impl Daemon {
         let kind = p.kind.clone();
         let authorize = |t: &Tenant| {
             let full = format!("{kind}://{}", t.as_str());
-            if allows(&full) { Ok(()) } else { Err(format!("uid {} may not act for {full}", ctx.caller.uid.map(|u| u.to_string()).unwrap_or_else(|| "http".into()))) }
+            if allows(&full) {
+                Ok(())
+            } else {
+                Err(format!("uid {} may not act for {full}", ctx.caller.uid.map(|u| u.to_string()).unwrap_or_else(|| "http".into())))
+            }
         };
         let opts = ComposeOptions { mode: p.mode, budget_ms: Some(budget), dry_run: p.dry_run, attempt: p.attempt.clone(), ..Default::default() };
         match decide_native(&self.engine, target.as_ref(), &p.native, &env, &opts, &authorize).await {

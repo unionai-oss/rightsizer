@@ -141,9 +141,7 @@ pub async fn build_chain(spec: &ChainSpec, privacy: &RemotePrivacy) -> Result<Bu
     let mut warnings = Vec::new();
     for name in &names {
         let m = spec.members.get(name);
-        let kind = m
-            .and_then(|m| m.kind.clone())
-            .unwrap_or_else(|| if m.is_some_and(|m| m.url.is_some()) { "remote".into() } else { name.clone() });
+        let kind = m.and_then(|m| m.kind.clone()).unwrap_or_else(|| if m.is_some_and(|m| m.url.is_some()) { "remote".into() } else { name.clone() });
         let est: Option<Arc<dyn Estimator>> = match kind.as_str() {
             "rules-sized" => {
                 let p = params::<RulesSizedParams>(name, m)?;
@@ -158,8 +156,7 @@ pub async fn build_chain(spec: &ChainSpec, privacy: &RemotePrivacy) -> Result<Bu
             "prior" => Some(Arc::new(PriorEstimator::default())),
             "gbt" => {
                 let g = match m.and_then(|m| m.path.as_deref()) {
-                    Some(p) => Gbt::load(p, m.and_then(|m| m.novelty.as_deref()))
-                        .map_err(|e| BuildError::Model { name: name.clone(), source: e })?,
+                    Some(p) => Gbt::load(p, m.and_then(|m| m.novelty.as_deref())).map_err(|e| BuildError::Model { name: name.clone(), source: e })?,
                     None => {
                         warnings.push(format!("estimator.members.{name}: no model path; gbt declines every context"));
                         Gbt::default()
@@ -197,8 +194,7 @@ async fn remote_member(
     privacy: &RemotePrivacy,
     _warnings: &mut Vec<String>,
 ) -> Result<Option<Arc<dyn Estimator>>, BuildError> {
-    let cfg = crate::remote::RemoteConfig::from_member(name, m, privacy.clone())
-        .map_err(|message| BuildError::Config { name: name.into(), message })?;
+    let cfg = crate::remote::RemoteConfig::from_member(name, m, privacy.clone()).map_err(|message| BuildError::Config { name: name.into(), message })?;
     let r = crate::remote::RemoteEstimator::connect(cfg).await.map_err(|message| BuildError::Config { name: name.into(), message })?;
     Ok(Some(Arc::new(r)))
 }
@@ -258,8 +254,7 @@ mod tests {
         assert_eq!(b.warnings.len(), 3, "{:?}", b.warnings);
         let b = build(serde_json::json!({"chain": ["nothing"]})).await.unwrap();
         assert_eq!(b.chain.ids(), vec!["prior"]);
-        let b =
-            build(serde_json::json!({"chain": ["history-peak"], "members": {"history-peak": {"params": {"k": 3, "margin": 1.0}}}})).await;
+        let b = build(serde_json::json!({"chain": ["history-peak"], "members": {"history-peak": {"params": {"k": 3, "margin": 1.0}}}})).await;
         assert!(b.is_ok());
         let bad = build(serde_json::json!({"chain": ["history-peak"], "members": {"history-peak": {"params": {"k": "x"}}}})).await;
         assert!(matches!(bad, Err(BuildError::Config { .. })));

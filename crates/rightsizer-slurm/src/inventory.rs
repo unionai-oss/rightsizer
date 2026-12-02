@@ -546,7 +546,8 @@ pub fn parse_sacctmgr_assoc(text: &str) -> Vec<AssocLimit> {
     let cols: Vec<&str> = header.split('|').collect();
     let idx = |names: &[&str]| cols.iter().position(|c| names.iter().any(|n| c.eq_ignore_ascii_case(n)));
     let (ic, ia, iu, ip) = (idx(&["Cluster"]), idx(&["Account"]), idx(&["User"]), idx(&["Partition"]));
-    let (ig, ij, inode, iq, idq) = (idx(&["GrpTRES"]), idx(&["MaxTRES", "MaxTRESPerJob"]), idx(&["MaxTRESPerNode", "MaxTRESPN"]), idx(&["QOS"]), idx(&["Def QOS", "DefaultQOS"]));
+    let (ig, ij, inode, iq, idq) =
+        (idx(&["GrpTRES"]), idx(&["MaxTRES", "MaxTRESPerJob"]), idx(&["MaxTRESPerNode", "MaxTRESPN"]), idx(&["QOS"]), idx(&["Def QOS", "DefaultQOS"]));
     lines
         .map(|l| {
             let f: Vec<&str> = l.split('|').collect();
@@ -626,9 +627,7 @@ impl Inventory {
     pub fn limits(&self, account: &str, user: Option<&str>, partition: Option<&str>, qos: Option<&str>) -> (TresLimits, TresLimits, TresLimits) {
         let acct = account.to_ascii_lowercase();
         let pick = |u: Option<&str>| {
-            self.assocs.iter().find(|a| {
-                a.account == acct && a.user.as_deref() == u && (a.partition.is_none() || a.partition.as_deref() == partition)
-            })
+            self.assocs.iter().find(|a| a.account == acct && a.user.as_deref() == u && (a.partition.is_none() || a.partition.as_deref() == partition))
         };
         let a = user.and_then(|u| pick(Some(u))).or_else(|| pick(None));
         let (mut job, mut node, mut grp) = a.map(|a| (a.max_tres_per_job.clone(), a.max_tres_per_node.clone(), a.grp_tres.clone())).unwrap_or_default();
@@ -667,7 +666,9 @@ mod tests {
         let r = parse_scontrol_records("NodeName=c1 OS=Linux 6.1 #1 SMP RealMemory=2048\n   Gres=gpu:a100:4(S:0-1)\n");
         assert_eq!(r[0]["OS"], "Linux 6.1 #1 SMP");
         assert_eq!(r[0]["RealMemory"], "2048");
-        let n = parse_show_node("NodeName=g1 CPUTot=64 RealMemory=512000 MemSpecLimit=2048 Gres=gpu:a100:4(S:0-1),gpu:h100:2 State=MIXED+DRAIN Partitions=gpu,debug\n");
+        let n = parse_show_node(
+            "NodeName=g1 CPUTot=64 RealMemory=512000 MemSpecLimit=2048 Gres=gpu:a100:4(S:0-1),gpu:h100:2 State=MIXED+DRAIN Partitions=gpu,debug\n",
+        );
         assert_eq!(n[0].gpus(Some("a100")), 4);
         assert_eq!(n[0].gpus(None), 6);
         assert_eq!(n[0].usable_memory_mib(), 509952);

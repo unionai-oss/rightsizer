@@ -12,8 +12,7 @@ fn key() -> WorkloadKey {
     WorkloadKey::parse("k8s://c/ns/job/x").unwrap()
 }
 
-const FORMATS: [InputFormat; 6] =
-    [InputFormat::Parquet, InputFormat::Csv, InputFormat::Jsonl, InputFormat::Npy, InputFormat::Blob, InputFormat::Safetensors];
+const FORMATS: [InputFormat; 6] = [InputFormat::Parquet, InputFormat::Csv, InputFormat::Jsonl, InputFormat::Npy, InputFormat::Blob, InputFormat::Safetensors];
 const STATUSES: [RunStatus; 5] = [RunStatus::Succeeded, RunStatus::OomKilled, RunStatus::Failed, RunStatus::Cached, RunStatus::GpuOom];
 const CENSORS: [Censor; 3] = [Censor::Exact, Censor::AtLeast, Censor::AtMost];
 

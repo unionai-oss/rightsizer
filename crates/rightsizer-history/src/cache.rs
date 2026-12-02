@@ -116,9 +116,7 @@ impl Clock for TokioClock {
 
 type Stamp = DateTime<Utc>;
 
-use crate::{
-    CompactOptions, CompactReport, DecisionFilter, HistoryStore, PutOutcome, Role, StoreError, StoreInfo, StoreStats, merge_runs,
-};
+use crate::{CompactOptions, CompactReport, DecisionFilter, HistoryStore, PutOutcome, Role, StoreError, StoreInfo, StoreStats, merge_runs};
 
 /// Which clusters' records a reader sees (SPEC §8.5).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -407,14 +405,8 @@ impl CachedStore {
         {
             return f.clone();
         }
-        let (inner, runs, clock, inflight, gens, stale) = (
-            self.inner.clone(),
-            self.runs.clone(),
-            self.clock.clone(),
-            self.inflight.clone(),
-            self.generations.clone(),
-            self.stale.clone(),
-        );
+        let (inner, runs, clock, inflight, gens, stale) =
+            (self.inner.clone(), self.runs.clone(), self.clock.clone(), self.inflight.clone(), self.generations.clone(), self.stale.clone());
         let (key2, k2) = (key.clone(), k.to_string());
         let in_runtime = tokio::runtime::Handle::try_current().is_ok();
         let read = async move {

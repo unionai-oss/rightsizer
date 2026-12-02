@@ -218,11 +218,7 @@ pub fn key_suffix_het(job: &SbatchJob, k: usize, het: bool) -> (String, SuffixSo
     let first = job.components.iter().find(|c| c.index == 0);
     let (base, src) = if let Some(key) = &job.rightsizer.key {
         (sanitize_suffix(key), SuffixSource::Directive)
-    } else if let Some(name) = comp
-        .and_then(|c| c.value("job-name"))
-        .or_else(|| first.and_then(|c| c.value("job-name")))
-        .filter(|n| !n.trim().is_empty())
-    {
+    } else if let Some(name) = comp.and_then(|c| c.value("job-name")).or_else(|| first.and_then(|c| c.value("job-name"))).filter(|n| !n.trim().is_empty()) {
         (sanitize_suffix(name), SuffixSource::JobName)
     } else {
         (format!("sha256-{}", &script_digest(job)[..32]), SuffixSource::Digest)

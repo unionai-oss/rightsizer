@@ -103,8 +103,19 @@ pub struct K8sSettings {
 /// Owner kinds whose pods are never bare pods (kubernetes.md §3.1, plus the
 /// long-running controllers; their pods are recreated from templates).
 pub const DEFAULT_SKIP_OWNERS: [&str; 13] = [
-    "Job", "CronJob", "JobSet", "PyTorchJob", "TrainJob", "RayCluster", "RayJob", "Workload", "PodGroup",
-    "ReplicaSet", "StatefulSet", "DaemonSet", "ReplicationController",
+    "Job",
+    "CronJob",
+    "JobSet",
+    "PyTorchJob",
+    "TrainJob",
+    "RayCluster",
+    "RayJob",
+    "Workload",
+    "PodGroup",
+    "ReplicaSet",
+    "StatefulSet",
+    "DaemonSet",
+    "ReplicationController",
 ];
 
 impl Default for K8sSettings {

@@ -13,16 +13,14 @@ use crate::types::{Bytes, MilliCpu};
 pub const RS_GRID_V1: &str = "rs-grid-v1";
 
 /// The tuner's memory ladder, MiB (`tuner:bench/grid.py:18`).
-pub const TUNER_MEMORY_MIB: [u64; 17] =
-    [256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536];
+pub const TUNER_MEMORY_MIB: [u64; 17] = [256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536];
 /// The tuner's CPU steps, cores (`tuner:bench_cpu/grid.py:11`).
 pub const TUNER_CPU_CORES: [f64; 16] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0];
 /// The memory bench's coarse CPU grid (`tuner:bench/grid.py:23`). A subset,
 /// not a prefix, of [`TUNER_CPU_CORES`]; rebinning handles it.
 pub const TUNER_MEM_BENCH_CPU_CORES: [f64; 7] = [0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0];
 /// The tuner's GPU memory cells, GiB (`tuner:bench_gpu/grid.py:29`).
-pub const TUNER_GPU_GIB: [f64; 17] =
-    [1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 15.0, 22.0, 32.0, 44.0, 64.0, 88.0, 120.0, 176.0];
+pub const TUNER_GPU_GIB: [f64; 17] = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 15.0, 22.0, 32.0, 44.0, 64.0, 88.0, 120.0, 176.0];
 
 const EXTRA_MEMORY_GIB: [u64; 10] = [96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048];
 const EXTRA_CPU_CORES: [f64; 9] = [10.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 96.0, 128.0];
@@ -59,9 +57,7 @@ impl Grid {
     pub fn rs_grid_v1() -> Grid {
         let memory = TUNER_MEMORY_MIB.iter().map(|&m| Bytes::mib(m)).chain(EXTRA_MEMORY_GIB.iter().map(|&g| Bytes::gib(g))).collect();
         let cpu = TUNER_CPU_CORES.iter().chain(EXTRA_CPU_CORES.iter()).map(|&c| MilliCpu::from_cores_f64(c)).collect();
-        let gpu_memory = std::iter::once(Bytes(0))
-            .chain(TUNER_GPU_GIB.iter().chain(EXTRA_GPU_GIB.iter()).map(|&g| Bytes::from_gib_f64(g)))
-            .collect();
+        let gpu_memory = std::iter::once(Bytes(0)).chain(TUNER_GPU_GIB.iter().chain(EXTRA_GPU_GIB.iter()).map(|&g| Bytes::from_gib_f64(g))).collect();
         Grid { id: RS_GRID_V1.into(), memory, cpu, gpu_memory }
     }
 
@@ -79,21 +75,13 @@ impl Grid {
     /// The tuner's memory bench grid (`tuner:bench/grid.py`): memory 17, CPU 7.
     /// Id `"tuner-mem-v1"`.
     pub fn tuner_mem_v1() -> Grid {
-        Grid {
-            id: "tuner-mem-v1".into(),
-            cpu: TUNER_MEM_BENCH_CPU_CORES.iter().map(|&c| MilliCpu::from_cores_f64(c)).collect(),
-            ..Grid::tuner_v1()
-        }
+        Grid { id: "tuner-mem-v1".into(), cpu: TUNER_MEM_BENCH_CPU_CORES.iter().map(|&c| MilliCpu::from_cores_f64(c)).collect(), ..Grid::tuner_v1() }
     }
 
     /// The tuner's GPU bench grid (`tuner:bench_gpu/grid.py`): GPU memory
     /// without a "none" cell (index 0 = 1 GiB). Id `"tuner-gpu-v1"`.
     pub fn tuner_gpu_v1() -> Grid {
-        Grid {
-            id: "tuner-gpu-v1".into(),
-            gpu_memory: TUNER_GPU_GIB.iter().map(|&g| Bytes::from_gib_f64(g)).collect(),
-            ..Grid::tuner_v1()
-        }
+        Grid { id: "tuner-gpu-v1".into(), gpu_memory: TUNER_GPU_GIB.iter().map(|&g| Bytes::from_gib_f64(g)).collect(), ..Grid::tuner_v1() }
     }
 
     /// A known grid by id.
@@ -138,9 +126,7 @@ impl Grid {
 
     /// Whether `prefix` is a per-axis prefix of `self`.
     pub fn has_prefix(&self, prefix: &Grid) -> bool {
-        self.memory.starts_with(&prefix.memory)
-            && self.cpu.starts_with(&prefix.cpu)
-            && self.gpu_memory.starts_with(&prefix.gpu_memory)
+        self.memory.starts_with(&prefix.memory) && self.cpu.starts_with(&prefix.cpu) && self.gpu_memory.starts_with(&prefix.gpu_memory)
     }
 }
 

@@ -14,8 +14,8 @@ use common::*;
 use rightsizer_core::breaker::{BreakerObjects, BreakerScope, Control, Reset, Trip};
 use rightsizer_core::{AttemptRecord, Decision, Mode, RunRecord, RunStatus, WorkloadKey};
 use rightsizer_history::{
-    BreakerRead, BufferOptions, BufferedWriter, CacheOptions, CachedStore, ClusterScope, CompactOptions, CompactReport, ControlRead,
-    DecisionFilter, HistoryRead, HistoryStore, MemoryStore, PutOutcome, StoreError, StoreInfo, WriteOutcome,
+    BreakerRead, BufferOptions, BufferedWriter, CacheOptions, CachedStore, ClusterScope, CompactOptions, CompactReport, ControlRead, DecisionFilter,
+    HistoryRead, HistoryStore, MemoryStore, PutOutcome, StoreError, StoreInfo, WriteOutcome,
 };
 use ulid::Ulid;
 
@@ -420,7 +420,8 @@ async fn buffer_overflow_is_dropped_and_counted() {
 #[tokio::test(start_paused = true)]
 async fn buffer_retries_in_the_background_with_backoff() {
     let inner = Flaky::new();
-    let w = BufferedWriter::new(inner.clone(), BufferOptions { capacity: 100, initial_backoff: Duration::from_millis(100), max_backoff: Duration::from_secs(2) });
+    let w =
+        BufferedWriter::new(inner.clone(), BufferOptions { capacity: 100, initial_backoff: Duration::from_millis(100), max_backoff: Duration::from_secs(2) });
     let h = w.spawn_retry();
     inner.set_down(true);
     for i in 0..10 {

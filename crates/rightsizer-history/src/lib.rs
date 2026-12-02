@@ -97,8 +97,7 @@ pub fn check_write_version(v: u16) -> Result<u16, StoreError> {
 /// `"v"` reads as 1, and a version outside [`readable_version`] yields
 /// `Ok(None)` (skipped and counted by the caller, never a read failure).
 pub fn decode_versioned<T: serde::de::DeserializeOwned>(bytes: &[u8], path: &str) -> Result<Option<T>, StoreError> {
-    let value: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|e| StoreError::Corrupt { path: path.to_string(), message: e.to_string() })?;
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| StoreError::Corrupt { path: path.to_string(), message: e.to_string() })?;
     decode_value(value, path)
 }
 
@@ -366,9 +365,7 @@ impl Importer {
 /// Order run records newest first: `started_at` descending, then attempt
 /// descending, then invocation id (deterministic across backends).
 pub fn sort_newest_first(v: &mut [RunRecord]) {
-    v.sort_by(|a, b| {
-        b.started_at.cmp(&a.started_at).then(b.attempt.cmp(&a.attempt)).then_with(|| b.invocation_id.cmp(&a.invocation_id))
-    });
+    v.sort_by(|a, b| b.started_at.cmp(&a.started_at).then(b.attempt.cmp(&a.attempt)).then_with(|| b.invocation_id.cmp(&a.invocation_id)));
 }
 
 /// Merge records from several sources, deduplicated on [`dedup_key`] (the
@@ -523,13 +520,7 @@ pub trait HistoryStore: Send + Sync {
     async fn attempt_put_if_absent(&self, rec: &AttemptRecord) -> Result<bool, StoreError>;
 
     /// Close the ladder lease of an invocation with its final status.
-    async fn attempt_close_lease(
-        &self,
-        key: &WorkloadKey,
-        invocation_id: &str,
-        at: DateTime<Utc>,
-        outcome: RunStatus,
-    ) -> Result<(), StoreError>;
+    async fn attempt_close_lease(&self, key: &WorkloadKey, invocation_id: &str, at: DateTime<Utc>, outcome: RunStatus) -> Result<(), StoreError>;
 
     /// Compaction (a singleton job, SPEC §8.1).
     async fn compact(&self, opts: &CompactOptions) -> Result<CompactReport, StoreError>;

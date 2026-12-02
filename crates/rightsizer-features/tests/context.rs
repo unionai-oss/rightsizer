@@ -8,8 +8,7 @@ use common::*;
 use proptest::prelude::*;
 use rightsizer_core::digest::context_digest;
 use rightsizer_core::{
-    CodeRef, ColumnsInfo, ContextSeed, InputFormat, InputMeta, InputRef, PlatformRef, Prior, RunRecord, ScalarValue, UnitId,
-    WorkloadContext, WorkloadKey,
+    CodeRef, ColumnsInfo, ContextSeed, InputFormat, InputMeta, InputRef, PlatformRef, Prior, RunRecord, ScalarValue, UnitId, WorkloadContext, WorkloadKey,
 };
 use rightsizer_features::{Privacy, ReadBudget, build_context, redact_for_remote};
 
@@ -56,19 +55,9 @@ async fn builds_a_full_context() {
         record("k8s://c/ns/job/train", "new", "2026-03-01T00:00:00Z"),
     ];
     let privacy = Privacy { labels: vec!["team".into()], salt: Some("s".into()), ..Privacy::default() };
-    let ctx = build_context(
-        &seed,
-        key(),
-        UnitId("main".into()),
-        Prior::default(),
-        PlatformRef::new("k8s"),
-        history,
-        &extra,
-        &privacy,
-        ReadBudget::default(),
-        &r,
-    )
-    .await;
+    let ctx =
+        build_context(&seed, key(), UnitId("main".into()), Prior::default(), PlatformRef::new("k8s"), history, &extra, &privacy, ReadBudget::default(), &r)
+            .await;
     assert_eq!(ctx.v, 1);
     let code = ctx.code.as_ref().unwrap();
     assert!(code.digest.starts_with("sha256:"));

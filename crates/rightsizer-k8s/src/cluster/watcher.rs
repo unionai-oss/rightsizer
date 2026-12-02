@@ -175,7 +175,8 @@ impl WatcherMetrics {
     /// Register in `registry`.
     pub fn new(registry: &prometheus::Registry) -> Self {
         let lag = Gauge::new("rightsizer_watcher_lag_seconds", "Seconds from container termination to its RunRecord (last record).").expect("metric");
-        let records = IntCounterVec::new(Opts::new("rightsizer_watcher_records_total", "RunRecords written by the watcher."), &["status", "peak_source"]).expect("metric");
+        let records = IntCounterVec::new(Opts::new("rightsizer_watcher_records_total", "RunRecords written by the watcher."), &["status", "peak_source"])
+            .expect("metric");
         let leader = IntGauge::new("rightsizer_watcher_leader", "1 while this replica leads the watcher.").expect("metric");
         let _ = registry.register(Box::new(lag.clone()));
         let _ = registry.register(Box::new(records.clone()));
@@ -228,7 +229,9 @@ pub fn status_of(term: &Value, pod: &Value, owner: Option<&Value>) -> RunStatus 
         return RunStatus::Evicted;
     }
     let conds = pod.pointer("/status/conditions").and_then(Value::as_array).cloned().unwrap_or_default();
-    if conds.iter().any(|c| c.get("type").and_then(Value::as_str) == Some("DisruptionTarget") && c.get("reason").and_then(Value::as_str).is_some_and(|r| r.contains("Preemption"))) {
+    if conds.iter().any(|c| {
+        c.get("type").and_then(Value::as_str) == Some("DisruptionTarget") && c.get("reason").and_then(Value::as_str).is_some_and(|r| r.contains("Preemption"))
+    }) {
         return RunStatus::Preempted;
     }
     if reason == "Completed" || exit == Some(0) {
@@ -280,7 +283,11 @@ pub fn match_unit<'a>(units: &'a [Unit], pod: &Value, c: &str) -> Option<&'a Uni
         .get("jobset.sigs.k8s.io/replicatedjob-name")
         .map(|g| format!("[{g}]"))
         .or_else(|| labels.get("training.kubeflow.org/replica-type").map(|t| format!(".{}.", t.to_lowercase())))
-        .or_else(|| labels.get("ray.io/group").map(|g| if labels.get("ray.io/node-type").map(String::as_str) == Some("head") { "headGroupSpec".into() } else { format!("[{g}]") }))
+        .or_else(|| {
+            labels
+                .get("ray.io/group")
+                .map(|g| if labels.get("ray.io/node-type").map(String::as_str) == Some("head") { "headGroupSpec".into() } else { format!("[{g}]") })
+        })
         .or_else(|| labels.get("volcano.sh/task-spec").map(|t| format!("[{t}]")));
     match hint {
         Some(h) => cands.iter().copied().find(|u| u.id.0.to_lowercase().contains(&h.to_lowercase())).or(cands.first().copied()),
@@ -412,11 +419,16 @@ impl Watcher {
         let mut cur = pod.clone();
         let mut direct: Option<Value> = None;
         for _ in 0..4 {
-            let owner = cur.pointer("/metadata/ownerReferences").and_then(Value::as_array).and_then(|os| {
-                os.iter().find(|o| o.get("controller").and_then(Value::as_bool) == Some(true)).or(os.first()).cloned()
-            });
+            let owner = cur
+                .pointer("/metadata/ownerReferences")
+                .and_then(Value::as_array)
+                .and_then(|os| os.iter().find(|o| o.get("controller").and_then(Value::as_bool) == Some(true)).or(os.first()).cloned());
             let Some(o) = owner else { break };
-            let (Some(av), Some(kind), Some(name)) = (o.get("apiVersion").and_then(Value::as_str), o.get("kind").and_then(Value::as_str), o.get("name").and_then(Value::as_str)) else { break };
+            let (Some(av), Some(kind), Some(name)) =
+                (o.get("apiVersion").and_then(Value::as_str), o.get("kind").and_then(Value::as_str), o.get("name").and_then(Value::as_str))
+            else {
+                break;
+            };
             let probe = serde_json::json!({"apiVersion": av, "kind": kind});
             if Kind::of(&probe).is_none() {
                 break;
@@ -489,7 +501,8 @@ impl Watcher {
         let created = ts(pod.pointer("/metadata/creationTimestamp")).unwrap_or_else(Utc::now);
         if decision_id.is_none() {
             let f = DecisionFilter { key: Some(key.clone()), since: Some(created - chrono::Duration::minutes(10)), limit: Some(16), ..Default::default() };
-            decision_id = self.engine.store().decisions(&f).await.ok().and_then(|ds| ds.into_iter().filter(|d| d.unit == unit.id).max_by_key(|d| d.id)).map(|d| d.id);
+            decision_id =
+                self.engine.store().decisions(&f).await.ok().and_then(|ds| ds.into_iter().filter(|d| d.unit == unit.id).max_by_key(|d| d.id)).map(|d| d.id);
         }
         // What actually ran.
         let spec = pod.pointer("/spec").cloned().unwrap_or(Value::Null);
@@ -598,7 +611,14 @@ impl Watcher {
         // Warm the memo for the next admission of this workload.
         let state = adapter.state(&ex.tenant, &env).await.unwrap_or_default();
         let policy = Policy { mode: Some(Mode::Recommend), ..Default::default() };
-        if let Ok(groups) = crate::runtime::requests(&adapter, &rightsizer_plugin::Extracted { tenant: ex.tenant.clone(), units: vec![unit.clone()], skip: None }, &state, &policy, Some(500), true) {
+        if let Ok(groups) = crate::runtime::requests(
+            &adapter,
+            &rightsizer_plugin::Extracted { tenant: ex.tenant.clone(), units: vec![unit.clone()], skip: None },
+            &state,
+            &policy,
+            Some(500),
+            true,
+        ) {
             let _ = crate::runtime::decide_all(&self.engine, groups).await;
         }
         Ok(Some(rec))
@@ -606,7 +626,9 @@ impl Watcher {
 
     /// 1-based attempt of a pod of a Job: its rank among the Job's pods by creation.
     async fn attempt_of(&self, pod: &Value, top: &Value, ns: &str) -> u32 {
-        let Some(uid) = pod.pointer("/metadata/labels").and_then(|l| l.get("batch.kubernetes.io/controller-uid").or(l.get("controller-uid"))).and_then(Value::as_str) else {
+        let Some(uid) =
+            pod.pointer("/metadata/labels").and_then(|l| l.get("batch.kubernetes.io/controller-uid").or(l.get("controller-uid"))).and_then(Value::as_str)
+        else {
             return 1;
         };
         let _ = top;
@@ -615,7 +637,12 @@ impl Watcher {
         let mut pods: Vec<(String, String)> = list
             .items
             .iter()
-            .map(|p| (p.metadata.creation_timestamp.as_ref().map(|t| format!("{:020}", t.0.as_millisecond())).unwrap_or_default(), p.metadata.uid.clone().unwrap_or_default()))
+            .map(|p| {
+                (
+                    p.metadata.creation_timestamp.as_ref().map(|t| format!("{:020}", t.0.as_millisecond())).unwrap_or_default(),
+                    p.metadata.uid.clone().unwrap_or_default(),
+                )
+            })
             .collect();
         pods.sort();
         let me = pod.pointer("/metadata/uid").and_then(Value::as_str).unwrap_or("");

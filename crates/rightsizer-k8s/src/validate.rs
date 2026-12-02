@@ -291,7 +291,8 @@ type QueueCapacity = (BTreeMap<String, Option<u64>>, Vec<String>);
 
 fn kueue_capacity(settings: &K8sSettings, queue: &str, namespace: &str) -> Option<QueueCapacity> {
     let lq = settings.local_queues.iter().find(|q| {
-        q.pointer("/metadata/name").and_then(Value::as_str) == Some(queue) && q.pointer("/metadata/namespace").and_then(Value::as_str).is_none_or(|n| n == namespace)
+        q.pointer("/metadata/name").and_then(Value::as_str) == Some(queue)
+            && q.pointer("/metadata/namespace").and_then(Value::as_str).is_none_or(|n| n == namespace)
     })?;
     let cq_name = lq.pointer("/spec/clusterQueue").and_then(Value::as_str)?;
     let cq = settings.cluster_queues.iter().find(|c| c.pointer("/metadata/name").and_then(Value::as_str) == Some(cq_name))?;
@@ -363,7 +364,11 @@ pub fn validate(sub: &Submission, patch: &Patch, cx: &ValidateCtx<'_>) -> Result
             let raw = w.sites.iter().find(|s| s.id == ps.id).and_then(|s| new.pointer(&pointer(&s.spec_path))).unwrap_or(&ps.spec);
             pod_spec_invariants(raw).map_err(|e| reject(check::POD_SPEC, e, Some(ps.id.clone())))?;
             limitrange::validate_pod_spec(&ps.spec, &lr).map_err(|v| {
-                reject(check::LIMITRANGE, format!("{}: {}{}", v.limit_range, v.container.map(|c| format!("{c}: ")).unwrap_or_default(), v.detail), Some(ps.id.clone()))
+                reject(
+                    check::LIMITRANGE,
+                    format!("{}: {}{}", v.limit_range, v.container.map(|c| format!("{c}: ")).unwrap_or_default(), v.detail),
+                    Some(ps.id.clone()),
+                )
             })?;
             if let Some(ps0) = ps0 {
                 let (q0, q1) = (resources::pod_qos(&ps0.spec), resources::pod_qos(&ps.spec));
@@ -393,7 +398,11 @@ pub fn validate(sub: &Submission, patch: &Patch, cx: &ValidateCtx<'_>) -> Result
                         None => true,
                     };
                     if worse {
-                        return Err(reject(check::NODE_SHAPE, format!("effective pod request {}m CPU, {} bytes fits no node shape", t.cpu, t.memory), Some(ps.id.clone())));
+                        return Err(reject(
+                            check::NODE_SHAPE,
+                            format!("effective pod request {}m CPU, {} bytes fits no node shape", t.cpu, t.memory),
+                            Some(ps.id.clone()),
+                        ));
                     }
                 }
             }
@@ -406,7 +415,9 @@ pub fn validate(sub: &Submission, patch: &Patch, cx: &ValidateCtx<'_>) -> Result
             let (ur, ul) = cx.ledger.unsynced(cx.namespace, cx.now);
             let peers = cx.ledger.peers().max(1) as i128;
             for (name, rem) in quota_remaining(&cx.settings.resource_quotas, cx.namespace) {
-                let (Some(a1), Some(a0), Some(res)) = (quota_amount(&name, &r1, &l1), quota_amount(&name, &r0, &l0), quota_amount(&name, &rr, &rl)) else { continue };
+                let (Some(a1), Some(a0), Some(res)) = (quota_amount(&name, &r1, &l1), quota_amount(&name, &r0, &l0), quota_amount(&name, &rr, &rl)) else {
+                    continue;
+                };
                 if a1 > rem - res && a1 > a0 {
                     return Err(reject(check::RESOURCE_QUOTA, format!("{name}: needs {a1}, {} remaining after reservations", rem - res), None));
                 }
@@ -448,7 +459,11 @@ pub fn validate(sub: &Submission, patch: &Patch, cx: &ValidateCtx<'_>) -> Result
                 for ps in &after {
                     let t = effective_pod(&ps.spec, Side::Requests, &pod_overhead(&ps.spec, &cx.settings.runtime_classes)).unwrap_or_default();
                     if !fcaps.iter().any(|c| fits(&t, c)) {
-                        let t0 = before.iter().find(|b| b.id == ps.id).and_then(|b| effective_pod(&b.spec, Side::Requests, &Totals::default()).ok()).unwrap_or_default();
+                        let t0 = before
+                            .iter()
+                            .find(|b| b.id == ps.id)
+                            .and_then(|b| effective_pod(&b.spec, Side::Requests, &Totals::default()).ok())
+                            .unwrap_or_default();
                         if more(&t, &t0) {
                             return Err(reject(check::KUEUE, "pod fits no node of the queue's flavors", Some(ps.id.clone())));
                         }
@@ -479,4 +494,3 @@ pub fn increase(sub: &Submission, patch: &Patch, settings: &K8sSettings, namespa
     }
     Some((inc_r, inc_l))
 }
-

@@ -111,9 +111,12 @@ pub fn selector_of(spec: &Value) -> Option<GpuSelector> {
         let mut found: Option<String> = None;
         let mut all = !terms.is_empty();
         for t in terms {
-            let vals = t.get("matchExpressions").and_then(Value::as_array).into_iter().flatten().find(|e| {
-                e.get("key").and_then(Value::as_str) == Some(l) && e.get("operator").and_then(Value::as_str) == Some("In")
-            });
+            let vals = t
+                .get("matchExpressions")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .find(|e| e.get("key").and_then(Value::as_str) == Some(l) && e.get("operator").and_then(Value::as_str) == Some("In"));
             match vals.and_then(|e| e.get("values")).and_then(Value::as_array) {
                 Some(vs) if vs.len() == 1 => {
                     let v = vs[0].as_str().unwrap_or_default().to_string();

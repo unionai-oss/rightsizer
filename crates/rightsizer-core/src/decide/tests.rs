@@ -7,9 +7,8 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::types::{
-    AxisEstimate, AxisSet, Censor, Combo, Confidence, Estimate, InputMeta, Ladder, Limits, ManifestFeatures,
-    Measurement, NodeShape, OutcomeSource, Parallelism, PlatformRef, PlatformRetry, Provenance, QosClass, Quota,
-    RunRecord, RunStatus, Trust, UnitId, WorkloadKey,
+    AxisEstimate, AxisSet, Censor, Combo, Confidence, Estimate, InputMeta, Ladder, Limits, ManifestFeatures, Measurement, NodeShape, OutcomeSource,
+    Parallelism, PlatformRef, PlatformRetry, Provenance, QosClass, Quota, RunRecord, RunStatus, Trust, UnitId, WorkloadKey,
 };
 
 const GIB: f64 = Bytes::GIB as f64;
@@ -23,11 +22,7 @@ fn ctx(mem_gib: Option<f64>, cpu: Option<f64>) -> WorkloadContext {
         code: Some(crate::types::CodeInfo { digest: "d1".into(), tokens: vec![], source: None }),
         inputs: vec![],
         manifest: ManifestFeatures::default(),
-        prior: Prior::from_requests(Requests {
-            memory: mem_gib.map(Bytes::from_gib_f64),
-            cpu: cpu.map(MilliCpu::from_cores_f64),
-            ..Default::default()
-        }),
+        prior: Prior::from_requests(Requests { memory: mem_gib.map(Bytes::from_gib_f64), cpu: cpu.map(MilliCpu::from_cores_f64), ..Default::default() }),
         history: vec![],
         labels: BTreeMap::new(),
     }
@@ -37,7 +32,13 @@ fn est(mem_gib: f64, cpu: f64) -> Estimate {
     Estimate {
         memory: Some(AxisEstimate::Point { value: mem_gib * GIB }),
         cpu_mean: Some(AxisEstimate::Point { value: cpu }),
-        ..Estimate::empty(Provenance { estimator: "rules-sized".into(), version: "1".into(), grid: "rs-grid-v1".into(), features: "features-v1".into(), latency_ms: 0 })
+        ..Estimate::empty(Provenance {
+            estimator: "rules-sized".into(),
+            version: "1".into(),
+            grid: "rs-grid-v1".into(),
+            features: "features-v1".into(),
+            latency_ms: 0,
+        })
     }
 }
 
@@ -52,10 +53,7 @@ fn success(peak_gib: f64, req_gib: f64) -> RunRecord {
         started_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
         inputs: vec![],
         code_digest: Some("d1".into()),
-        requested: Some(ResourceSpec {
-            requests: Requests { memory: Some(Bytes::from_gib_f64(req_gib)), ..Default::default() },
-            ..Default::default()
-        }),
+        requested: Some(ResourceSpec { requests: Requests { memory: Some(Bytes::from_gib_f64(req_gib)), ..Default::default() }, ..Default::default() }),
         origin_prior: None,
         status: RunStatus::Succeeded,
         status_confidence: Confidence::Observed,
@@ -350,7 +348,14 @@ fn ephemeral_storage_and_shm_held() {
 #[test]
 fn s4_increase_clamped_to_ceiling() {
     let mut fx = Fx::new();
-    fx.state.shapes = vec![NodeShape { name: Some("m6i.4xlarge".into()), cpu: MilliCpu::cores(16), memory: Bytes::gib(16), gpu: None, price_per_hour: 0.768, host_per_gpu: None }];
+    fx.state.shapes = vec![NodeShape {
+        name: Some("m6i.4xlarge".into()),
+        cpu: MilliCpu::cores(16),
+        memory: Bytes::gib(16),
+        gpu: None,
+        price_per_hour: 0.768,
+        host_per_gpu: None,
+    }];
     let c = ctx(Some(4.0), Some(1.0));
     let d = fx.decide(&c, Some(&est(32.0, 1.0)));
     assert_eq!(mem(&d.applied), Some(Bytes::gib(16)));
@@ -368,11 +373,7 @@ fn s4_clamp_reason_names_missing_platform_state() {
     let c = ctx(Some(4.0), Some(1.0));
     let d = fx.decide(&c, Some(&est(32.0, 1.0)));
     assert_eq!(mem(&d.applied), Some(Bytes::gib(4)));
-    assert!(
-        d.advisories.iter().any(|a| matches!(a, Advisory::Clamped { axis: Axis::Memory, reason } if reason == "no_platform_state")),
-        "{:?}",
-        d.advisories
-    );
+    assert!(d.advisories.iter().any(|a| matches!(a, Advisory::Clamped { axis: Axis::Memory, reason } if reason == "no_platform_state")), "{:?}", d.advisories);
     // Without a reason the user ceiling is reported as "user".
     fx.constraints.ceiling_reason = None;
     let d = fx.decide(&c, Some(&est(32.0, 1.0)));
@@ -489,9 +490,8 @@ fn catalog_renders_a_shape() {
         price: [("training".to_string(), price)].into_iter().collect(),
         family: "m5".into(),
     };
-    fx.state.request_model = RequestModel::Catalog {
-        shapes: vec![shape("ml.m5.large", 2, 8, 0.115), shape("ml.m5.xlarge", 4, 16, 0.23), shape("ml.m5.2xlarge", 8, 32, 0.461)],
-    };
+    fx.state.request_model =
+        RequestModel::Catalog { shapes: vec![shape("ml.m5.large", 2, 8, 0.115), shape("ml.m5.xlarge", 4, 16, 0.23), shape("ml.m5.2xlarge", 8, 32, 0.461)] };
     fx.state.price = crate::types::PriceModel::Instance { usage: Some("training".into()) };
     fx.params.risk = Some(RiskProfile::LEAN);
     let c = ctx(Some(4.0), Some(2.0));
@@ -531,8 +531,22 @@ fn inexact_snap_is_recommend_only() {
 fn advisories_prior_quality_gpu_and_walltime() {
     let mut fx = Fx::new();
     fx.state.shapes = vec![
-        NodeShape { name: Some("p4d".into()), cpu: MilliCpu::cores(96), memory: Bytes::gib(1152), gpu: Some("A100-40G:8".parse().unwrap()), price_per_hour: 32.0, host_per_gpu: None },
-        NodeShape { name: Some("g6".into()), cpu: MilliCpu::cores(8), memory: Bytes::gib(32), gpu: Some("L4-24G:1".parse().unwrap()), price_per_hour: 0.98, host_per_gpu: None },
+        NodeShape {
+            name: Some("p4d".into()),
+            cpu: MilliCpu::cores(96),
+            memory: Bytes::gib(1152),
+            gpu: Some("A100-40G:8".parse().unwrap()),
+            price_per_hour: 32.0,
+            host_per_gpu: None,
+        },
+        NodeShape {
+            name: Some("g6".into()),
+            cpu: MilliCpu::cores(8),
+            memory: Bytes::gib(32),
+            gpu: Some("L4-24G:1".parse().unwrap()),
+            price_per_hour: 0.98,
+            host_per_gpu: None,
+        },
     ];
     let mut c = ctx(Some(512.0), Some(64.0));
     c.prior.spec.requests.gpu = Some("A100-40G:8".parse().unwrap());
@@ -585,7 +599,14 @@ fn context_digest_is_stable() {
 #[test]
 fn gpu_shapes_hold_host_resources_at_per_gpu_share() {
     let mut fx = Fx::new();
-    fx.state.shapes = vec![NodeShape { name: Some("g5.12xlarge".into()), cpu: MilliCpu::cores(48), memory: Bytes::gib(192), gpu: Some("A10G-24G:4".parse().unwrap()), price_per_hour: 5.672, host_per_gpu: None }];
+    fx.state.shapes = vec![NodeShape {
+        name: Some("g5.12xlarge".into()),
+        cpu: MilliCpu::cores(48),
+        memory: Bytes::gib(192),
+        gpu: Some("A10G-24G:4".parse().unwrap()),
+        price_per_hour: 5.672,
+        host_per_gpu: None,
+    }];
     let mut c = ctx(Some(8.0), Some(4.0));
     c.prior.spec.requests.gpu = Some("A10G-24G:1".parse().unwrap());
     let mut e = est(20.0, 6.0);
@@ -753,9 +774,7 @@ mod adversarial {
         if !c.platform.memory_enforced || l.max_steps == 0 || l.memory_factor.is_nan() || l.memory_factor <= 1.0 {
             return false;
         }
-        if l.driver == crate::types::LadderDriver::Orchestrator
-            && !attempt.and_then(|a| a.max_attempts).is_some_and(|m| m.saturating_sub(1) >= l.max_steps)
-        {
+        if l.driver == crate::types::LadderDriver::Orchestrator && !attempt.and_then(|a| a.max_attempts).is_some_and(|m| m.saturating_sub(1) >= l.max_steps) {
             return false;
         }
         let largest = c
@@ -783,18 +802,8 @@ mod adversarial {
     }
 
     fn rec_strategy() -> impl Strategy<Value = RecSpec> {
-        (
-            0.0f64..96.0,
-            0.25f64..128.0,
-            0u8..6,
-            prop::bool::weighted(0.8),
-            0u8..3,
-            0u8..4,
-            0u8..3,
-            any::<bool>(),
-            prop::option::of(0.01f64..64.0),
-        )
-            .prop_map(|(peak_gib, req_gib, status, confidence_observed, censor, resolution, trust, other_digest, input_gib)| RecSpec {
+        (0.0f64..96.0, 0.25f64..128.0, 0u8..6, prop::bool::weighted(0.8), 0u8..3, 0u8..4, 0u8..3, any::<bool>(), prop::option::of(0.01f64..64.0)).prop_map(
+            |(peak_gib, req_gib, status, confidence_observed, censor, resolution, trust, other_digest, input_gib)| RecSpec {
                 peak_gib,
                 req_gib,
                 status,
@@ -804,7 +813,8 @@ mod adversarial {
                 trust,
                 other_digest,
                 input_gib,
-            })
+            },
+        )
     }
 
     fn build_rec(i: usize, s: &RecSpec) -> RunRecord {
@@ -918,11 +928,7 @@ mod adversarial {
         fx.params.reductions_blocked = w.blocked.then_some(HoldReason::Breaker);
         fx.params.can_classify = w.can_classify;
         fx.params.constraints.allow_unverified = w.allow_unverified;
-        fx.constraints.ceiling = Requests {
-            memory: w.ceiling_gib.map(Bytes::from_gib_f64),
-            cpu: w.cpu_ceiling_m.map(MilliCpu),
-            ..Default::default()
-        };
+        fx.constraints.ceiling = Requests { memory: w.ceiling_gib.map(Bytes::from_gib_f64), cpu: w.cpu_ceiling_m.map(MilliCpu), ..Default::default() };
         if w.zero_price {
             fx.state.price = crate::types::PriceModel::Linear { rates: crate::types::Rates { cpu_core_hr: 0.0, mem_gib_hr: 0.0, gpu_hr: BTreeMap::new() } };
         }
@@ -937,9 +943,8 @@ mod adversarial {
                     price: [("training".to_string(), price)].into_iter().collect(),
                     family: "m5".into(),
                 };
-                fx.state.request_model = RequestModel::Catalog {
-                    shapes: (1..9).map(|k| shape(&format!("s{k}"), 1 << (k / 2), 2u64 << k, 0.05 * (1 << k) as f64)).collect(),
-                };
+                fx.state.request_model =
+                    RequestModel::Catalog { shapes: (1..9).map(|k| shape(&format!("s{k}"), 1 << (k / 2), 2u64 << k, 0.05 * (1 << k) as f64)).collect() };
                 fx.state.price = crate::types::PriceModel::Instance { usage: Some("training".into()) };
             }
             2 => {
@@ -951,7 +956,8 @@ mod adversarial {
                         Combo { cpu: MilliCpu(16000), memory: (32..=120).step_by(8).map(Bytes::gib).collect() },
                     ],
                 };
-                fx.state.price = crate::types::PriceModel::Linear { rates: crate::types::Rates { cpu_core_hr: 0.04, mem_gib_hr: 0.0044, gpu_hr: BTreeMap::new() } };
+                fx.state.price =
+                    crate::types::PriceModel::Linear { rates: crate::types::Rates { cpu_core_hr: 0.04, mem_gib_hr: 0.0044, gpu_hr: BTreeMap::new() } };
             }
             3 => {
                 fx.state.shapes = vec![

@@ -14,8 +14,8 @@ use futures::stream::BoxStream;
 use object_store::memory::InMemory;
 use object_store::path::Path;
 use object_store::{
-    CopyOptions, GetOptions, GetResult, ListResult, MultipartUpload, ObjectMeta, ObjectStore, ObjectStoreExt, PutMultipartOptions,
-    PutOptions, PutPayload, PutResult, Result,
+    CopyOptions, GetOptions, GetResult, ListResult, MultipartUpload, ObjectMeta, ObjectStore, ObjectStoreExt, PutMultipartOptions, PutOptions, PutPayload,
+    PutResult, Result,
 };
 use rightsizer_features::StoreResolver;
 
@@ -92,13 +92,7 @@ impl ObjectStore for CountingStore {
         self.reads.lock().unwrap().push((location.to_string(), range.clone()));
         self.payloads.lock().unwrap().push(data.clone());
         let stream = futures::stream::once(async move { Ok(data) });
-        Ok(GetResult {
-            payload: object_store::GetResultPayload::Stream(Box::pin(stream)),
-            meta,
-            range,
-            attributes,
-            extensions: Default::default(),
-        })
+        Ok(GetResult { payload: object_store::GetResultPayload::Stream(Box::pin(stream)), meta, range, attributes, extensions: Default::default() })
     }
     fn delete_stream(&self, locations: BoxStream<'static, Result<Path>>) -> BoxStream<'static, Result<Path>> {
         self.inner.delete_stream(locations)
@@ -214,12 +208,8 @@ pub fn parquet_bytes(rows: usize, kv_bytes: usize) -> Vec<u8> {
     use parquet::file::writer::SerializedFileWriter;
     use parquet::schema::parser::parse_message_type;
 
-    let schema = Arc::new(
-        parse_message_type(
-            "message s { required int64 id; required double x; required binary name (UTF8); required boolean flag; }",
-        )
-        .unwrap(),
-    );
+    let schema =
+        Arc::new(parse_message_type("message s { required int64 id; required double x; required binary name (UTF8); required boolean flag; }").unwrap());
     let mut props = WriterProperties::builder().set_statistics_enabled(EnabledStatistics::None);
     if kv_bytes > 0 {
         props = props.set_key_value_metadata(Some(vec![KeyValue::new("pad".to_string(), "p".repeat(kv_bytes))]));

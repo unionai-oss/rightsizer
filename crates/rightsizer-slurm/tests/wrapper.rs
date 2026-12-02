@@ -185,7 +185,10 @@ async fn enforce_edits_a_temp_copy_and_attaches_a_token() {
     // The token verifies against what job_submit.lua will see.
     let tok = token_of(&argv).unwrap();
     let res = rightsizer_slurm::token::JobDescResources { min_mem_per_node: Some(2048), cpus_per_task: Some(2), ..Default::default() };
-    let v = dec.ring.verify(Some(&tok), &VerifyInput { uid: 1000, account: "none", script_sha256: &script_sha256(sent.as_bytes()), resources: &res, now: 1_800_000_000, skew_s: 0 });
+    let v = dec.ring.verify(
+        Some(&tok),
+        &VerifyInput { uid: 1000, account: "none", script_sha256: &script_sha256(sent.as_bytes()), resources: &res, now: 1_800_000_000, skew_s: 0 },
+    );
     assert!(matches!(v, Verification::Verified { .. }), "{v:?}");
     assert!(out.diff.contains("-   3 #SBATCH --mem=4G\n+   3 #SBATCH --mem=2G"), "{}", out.diff);
     assert!(out.messages.iter().any(|m| m.contains("applied") && m.contains("p99 peak")));

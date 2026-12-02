@@ -44,9 +44,10 @@ pub struct TlsFiles {
 }
 
 fn load_certified(files: &TlsFiles) -> Result<CertifiedKey, String> {
-    let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(&files.cert).map_err(|e| format!("{}: {e}", files.cert.display()))?))
-        .collect::<Result<_, _>>()
-        .map_err(|e| format!("{}: {e}", files.cert.display()))?;
+    let certs: Vec<_> =
+        rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(&files.cert).map_err(|e| format!("{}: {e}", files.cert.display()))?))
+            .collect::<Result<_, _>>()
+            .map_err(|e| format!("{}: {e}", files.cert.display()))?;
     if certs.is_empty() {
         return Err(format!("{}: no certificate", files.cert.display()));
     }
@@ -176,7 +177,10 @@ pub fn router(state: AppState) -> Router {
                 if ok { (StatusCode::OK, "ready") } else { (StatusCode::SERVICE_UNAVAILABLE, "not ready") }
             }),
         )
-        .route("/metrics", get(|State(s): State<AppState>| async move { ([("content-type", "text/plain; version=0.0.4")], s.admitter.engine().metrics().render()) }))
+        .route(
+            "/metrics",
+            get(|State(s): State<AppState>| async move { ([("content-type", "text/plain; version=0.0.4")], s.admitter.engine().metrics().render()) }),
+        )
         .layer(axum::extract::DefaultBodyLimit::max(MAX_REVIEW_BYTES))
         .with_state(state)
 }

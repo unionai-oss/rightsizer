@@ -39,11 +39,7 @@ fn key_label(k: &KeyReport, strip_tenant: bool) -> String {
 
 fn would_save(k: &KeyReport) -> String {
     let s = &k.would_save;
-    if k.prices_known || s.dollars != 0.0 {
-        format!("{} GiB·h ({})", human(s.gib_h), money(s.dollars))
-    } else {
-        format!("{} GiB·h", human(s.gib_h))
-    }
+    if k.prices_known || s.dollars != 0.0 { format!("{} GiB·h ({})", human(s.gib_h), money(s.dollars)) } else { format!("{} GiB·h", human(s.gib_h)) }
 }
 
 fn would_fail(k: &KeyReport) -> String {
@@ -60,15 +56,7 @@ pub fn text(r: &ReplayReport) -> String {
         .keys
         .iter()
         .map(|k| {
-            [
-                key_label(k, strip),
-                k.runs.to_string(),
-                mem(k.prior_memory),
-                mem(k.decided_memory_p50),
-                would_save(k),
-                would_fail(k),
-                k.readiness.to_string(),
-            ]
+            [key_label(k, strip), k.runs.to_string(), mem(k.prior_memory), mem(k.decided_memory_p50), would_save(k), would_fail(k), k.readiness.to_string()]
         })
         .collect();
     let mut w = header.map(|h| h.chars().count());

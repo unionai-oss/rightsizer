@@ -33,7 +33,17 @@ pub struct LadderState {
 impl LadderState {
     /// A fresh ladder for a first attempt at `applied`.
     pub fn new(base_name: impl Into<String>, origin: Requests, applied: Requests) -> Self {
-        LadderState { base_name: base_name.into(), step: 0, max_steps: 2, factor: 2.0, final_floor: origin.clone(), origin, current: applied, ceiling: None, done: false }
+        LadderState {
+            base_name: base_name.into(),
+            step: 0,
+            max_steps: 2,
+            factor: 2.0,
+            final_floor: origin.clone(),
+            origin,
+            current: applied,
+            ceiling: None,
+            done: false,
+        }
     }
 }
 

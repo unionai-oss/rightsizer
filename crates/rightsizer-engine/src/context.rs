@@ -10,7 +10,7 @@
 //! [`complete_seed`] is the synchronous, I/O-free variant (known sizes only),
 //! kept for callers without a runtime.
 
-use rightsizer_core::{CodeInfo, CodeRef, ContextSeed, ScalarValue, PlatformRef, Prior, RunRecord, UnitId, WorkloadContext, WorkloadKey};
+use rightsizer_core::{CodeInfo, CodeRef, ContextSeed, PlatformRef, Prior, RunRecord, ScalarValue, UnitId, WorkloadContext, WorkloadKey};
 use rightsizer_features::Privacy;
 
 /// Code info from a code ref; an unreadable path yields `None` (S1).

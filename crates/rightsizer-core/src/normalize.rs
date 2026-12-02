@@ -263,7 +263,11 @@ impl QuantileCdf {
         let (mut lo, mut hi) = (x0.max(1e-12), xn.max(1e-12));
         for _ in 0..100 {
             let mid = (lo * hi).sqrt();
-            if self.cdf(mid) < p { lo = mid } else { hi = mid }
+            if self.cdf(mid) < p {
+                lo = mid
+            } else {
+                hi = mid
+            }
             if hi / lo < 1.0 + 1e-10 {
                 break;
             }
@@ -299,13 +303,7 @@ fn lognormal_cdf(x: f64, m: f64, sigma: f64) -> f64 {
 }
 
 /// Normalize one axis estimate onto `axis` of `grid`.
-pub fn normalize_axis(
-    est: &AxisEstimate,
-    grid: &Grid,
-    axis: GridAxis,
-    point_sigma: f64,
-    name: &'static str,
-) -> Result<CellDist, NormalizeError> {
+pub fn normalize_axis(est: &AxisEstimate, grid: &Grid, axis: GridAxis, point_sigma: f64, name: &'static str) -> Result<CellDist, NormalizeError> {
     let values = grid.values(axis);
     let zero_cell = axis == GridAxis::GpuMemory && grid.has_gpu_none();
     match est {
@@ -392,12 +390,7 @@ impl DurationModel {
 
 /// Successful, non-cached history durations.
 fn history_durations(history: &[RunRecord]) -> Vec<f64> {
-    history
-        .iter()
-        .filter(|r| r.status == RunStatus::Succeeded)
-        .filter_map(|r| r.duration_s)
-        .filter(|d| d.is_finite() && *d > 0.0)
-        .collect()
+    history.iter().filter(|r| r.status == RunStatus::Succeeded).filter_map(|r| r.duration_s).filter(|d| d.is_finite() && *d > 0.0).collect()
 }
 
 /// Build the duration model: the estimate's `duration_s` (Quantiles or Point),

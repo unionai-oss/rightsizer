@@ -251,8 +251,7 @@ pub fn features_v1<'a>(ctx: &WorkloadContext, vocabulary: impl IntoIterator<Item
     if !cpu.is_empty() {
         put("hist.cpu_mean_max".into(), cpu.iter().copied().fold(0.0, f64::max));
     }
-    let durs: Vec<f64> =
-        hist.iter().filter(|r| r.status == RunStatus::Succeeded).filter_map(|r| r.duration_s).filter(|d| d.is_finite()).collect();
+    let durs: Vec<f64> = hist.iter().filter(|r| r.status == RunStatus::Succeeded).filter_map(|r| r.duration_s).filter(|d| d.is_finite()).collect();
     if let Some(m) = median(&durs) {
         put("hist.log2_duration_median".into(), log2b(m));
     }
@@ -279,8 +278,7 @@ mod tests {
         s.bytes = None;
         s.format = InputFormat::Scalar;
         s.scalar = Some(ScalarValue::Int(3));
-        let mut ctx =
-            ctx_with(vec![pq, arr, s], vec![record("a", RunStatus::Succeeded, Some(Measurement::exact(gib(2.0))), Some(1 << 29))]);
+        let mut ctx = ctx_with(vec![pq, arr, s], vec![record("a", RunStatus::Succeeded, Some(Measurement::exact(gib(2.0))), Some(1 << 29))]);
         ctx.code = Some(CodeInfo { digest: "d".into(), tokens: vec!["read_parquet".into()], source: Some("a\nb\n".into()) });
         let f = features_v1(&ctx, ["tok.read_parquet", "tok.groupby", "inputs.count"]);
         assert_eq!(f["inputs.count"], 3.0);

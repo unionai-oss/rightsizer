@@ -7,13 +7,7 @@
 async fn hf_public_model_params() {
     use rightsizer_core::{InputFormat, InputRef};
     use rightsizer_features::{DefaultResolver, ReadBudget, read_inputs};
-    let refs = vec![InputRef {
-        name: "m".into(),
-        uri: Some("hf://openai-community/gpt2".into()),
-        bytes: None,
-        format: None,
-        scalar: None,
-    }];
+    let refs = vec![InputRef { name: "m".into(), uri: Some("hf://openai-community/gpt2".into()), bytes: None, format: None, scalar: None }];
     let budget = ReadBudget { per_context: std::time::Duration::from_secs(30), ..ReadBudget::default() };
     let out = read_inputs(&refs, &DefaultResolver::default(), budget).await;
     assert_eq!(out[0].format, InputFormat::ModelRef);

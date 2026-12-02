@@ -83,10 +83,7 @@ async fn test_context_cannot_see_the_answer() {
     // And the parquet/npy/safetensors/arrow readers never even saw it.
     let binary = mem_store(&files[..3].iter().cloned().chain([files[5].clone()]).collect::<Vec<_>>()).await;
     let r2 = OneStore::new(binary.clone());
-    let refs2: Vec<InputRef> = ["in/a.parquet", "in/b.npy", "in/c.safetensors", "in/f.arrow"]
-        .iter()
-        .map(|p| input(p, &format!("mem://{p}")))
-        .collect();
+    let refs2: Vec<InputRef> = ["in/a.parquet", "in/b.npy", "in/c.safetensors", "in/f.arrow"].iter().map(|p| input(p, &format!("mem://{p}"))).collect();
     let _ = read_inputs_with(&refs2, &r2, &opts(budget)).await;
     assert!(!binary.saw(ANSWER), "a binary reader read a data body");
     // URIs never appear in the metadata.

@@ -4,8 +4,8 @@
 use chrono::{DateTime, Duration, Utc};
 use rightsizer_core::breaker::{BreakerScope, Control, Reset, Trip, TripReason};
 use rightsizer_core::{
-    AttemptRecord, Confidence, Decision, DecisionSource, Lease, Measurement, Mode, OutcomeSource, Prior, ResourceSpec, RunRecord,
-    RunStatus, Trust, UnitId, WorkloadKey,
+    AttemptRecord, Confidence, Decision, DecisionSource, Lease, Measurement, Mode, OutcomeSource, Prior, ResourceSpec, RunRecord, RunStatus, Trust, UnitId,
+    WorkloadKey,
 };
 use ulid::Ulid;
 

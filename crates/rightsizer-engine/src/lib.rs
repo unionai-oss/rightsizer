@@ -31,7 +31,7 @@ pub use clock::{Clock, ManualClock, SystemClock};
 pub use config::{Config, ConfigEnv, ConfigError, Loaded};
 pub use engine::{BreakerStatus, Engine, EngineBuilder, OutcomeOptions, OutcomeReport, SweepReport, input_bucket};
 pub use metrics::Metrics;
-pub use replay::{KeyReport, ReplayOptions, ReplayReport, Readiness};
+pub use replay::{KeyReport, Readiness, ReplayOptions, ReplayReport};
 pub use store::{KeyLister, OpenedStore, PutResult, StoreView, open_store};
 
 /// What the engine decides from (ARCHITECTURE.md §4.1): a full context, or a

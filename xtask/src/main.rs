@@ -16,14 +16,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use schemars::{JsonSchema, schema_for};
 
-const CORE_SET: [&str; 6] = [
-    "rightsizer-core",
-    "rightsizer-features",
-    "rightsizer-estimators",
-    "rightsizer-history",
-    "rightsizer-engine",
-    "rightsizer-plugin",
-];
+const CORE_SET: [&str; 6] = ["rightsizer-core", "rightsizer-features", "rightsizer-estimators", "rightsizer-history", "rightsizer-engine", "rightsizer-plugin"];
 
 const KUBE: [&str; 5] = ["kube", "kube-client", "kube-core", "kube-runtime", "k8s-openapi"];
 const POSTGRES: [&str; 3] = ["sqlx", "sqlx-postgres", "tokio-postgres"];
@@ -101,12 +94,7 @@ fn deps_check() -> Result<()> {
     py_forbidden.extend(POSTGRES);
     py_forbidden.extend(["axum", "rightsizer-k8s", "rightsizer-slurm"]);
     check("rightsizer-py", &["-p", "rightsizer-py"], &py_forbidden, &mut failures)?;
-    check(
-        "rsz --no-default-features --features slurm",
-        &["-p", "rightsizer-cli", "--no-default-features", "--features", "slurm"],
-        &KUBE,
-        &mut failures,
-    )?;
+    check("rsz --no-default-features --features slurm", &["-p", "rightsizer-cli", "--no-default-features", "--features", "slurm"], &KUBE, &mut failures)?;
     if failures.is_empty() {
         println!("deps-check: all boundaries hold");
         Ok(())

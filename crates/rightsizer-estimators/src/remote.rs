@@ -176,9 +176,9 @@ impl TokenSource {
             TokenSource::None => Ok(None),
             TokenSource::Literal(t) => Ok(Some(t.clone())),
             TokenSource::Env(v) => std::env::var(v).map(Some).map_err(|_| format!("bearer token env var {v} is not set")),
-            TokenSource::File(p) => std::fs::read_to_string(p)
-                .map(|s| Some(s.trim().to_string()))
-                .map_err(|e| format!("reading bearer token {}: {e}", p.display())),
+            TokenSource::File(p) => {
+                std::fs::read_to_string(p).map(|s| Some(s.trim().to_string())).map_err(|e| format!("reading bearer token {}: {e}", p.display()))
+            }
         }
     }
 }
@@ -390,9 +390,7 @@ impl CircuitBreaker {
         let mut s = self.state.lock().unwrap_or_else(|p| p.into_inner());
         *s = match (*s, ok) {
             (_, Some(true)) => BreakerState::Closed { failures: 0 },
-            (BreakerState::Closed { failures }, Some(false)) if failures + 1 < self.threshold => {
-                BreakerState::Closed { failures: failures + 1 }
-            }
+            (BreakerState::Closed { failures }, Some(false)) if failures + 1 < self.threshold => BreakerState::Closed { failures: failures + 1 },
             (_, Some(false)) => BreakerState::Open { until: now + self.cooldown },
             (BreakerState::HalfOpen { .. }, None) => BreakerState::HalfOpen { trial: false },
             (st, None) => st,
@@ -509,18 +507,20 @@ impl RemoteEstimator {
             req = req.bearer_auth(t);
         }
         let info = match req.send().await {
-            Ok(r) if r.status().is_success() => match read_capped(r, cfg.max_body_bytes).await.and_then(|b| serde_json::from_slice::<InfoResponse>(&b).map_err(|e| e.to_string())) {
-                Ok(i) => {
-                    if i.protocol != PROTOCOL {
-                        tracing::warn!(url = %url, protocol = %i.protocol, "remote estimator speaks another protocol");
+            Ok(r) if r.status().is_success() => {
+                match read_capped(r, cfg.max_body_bytes).await.and_then(|b| serde_json::from_slice::<InfoResponse>(&b).map_err(|e| e.to_string())) {
+                    Ok(i) => {
+                        if i.protocol != PROTOCOL {
+                            tracing::warn!(url = %url, protocol = %i.protocol, "remote estimator speaks another protocol");
+                        }
+                        i.info
                     }
-                    i.info
+                    Err(e) => {
+                        tracing::warn!(url = %url, error = %e, "bad /v1/info body; using a placeholder");
+                        placeholder_info(&cfg.name)
+                    }
                 }
-                Err(e) => {
-                    tracing::warn!(url = %url, error = %e, "bad /v1/info body; using a placeholder");
-                    placeholder_info(&cfg.name)
-                }
-            },
+            }
             Ok(r) => {
                 tracing::warn!(url = %url, status = %r.status(), "/v1/info failed; using a placeholder");
                 placeholder_info(&cfg.name)
@@ -815,11 +815,7 @@ impl Inner {
         } else {
             serde_json::from_slice::<BatchResponse>(&bytes).map_err(bad).and_then(|r| {
                 if r.results.len() != n {
-                    return Err(CallError::new(
-                        EstimateError::Protocol(format!("batch returned {} results for {n} contexts", r.results.len())),
-                        false,
-                        true,
-                    ));
+                    return Err(CallError::new(EstimateError::Protocol(format!("batch returned {} results for {n} contexts", r.results.len())), false, true));
                 }
                 Ok(r.results
                     .into_iter()

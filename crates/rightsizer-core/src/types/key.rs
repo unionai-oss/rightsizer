@@ -51,19 +51,12 @@ impl fmt::Display for Tenant {
 }
 
 fn valid_segment(seg: &str) -> bool {
-    !seg.is_empty()
-        && seg != "."
-        && seg != ".."
-        && seg.len() <= 128
-        && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b"._@+=,-".contains(&b))
+    !seg.is_empty() && seg != "." && seg != ".." && seg.len() <= 128 && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b"._@+=,-".contains(&b))
 }
 
 fn valid_platform(p: &str) -> bool {
     let b = p.as_bytes();
-    !b.is_empty()
-        && b.len() <= 32
-        && b[0].is_ascii_lowercase()
-        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+    !b.is_empty() && b.len() <= 32 && b[0].is_ascii_lowercase() && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
 fn valid_suffix(s: &str) -> bool {
@@ -252,16 +245,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_keys() {
-        for bad in [
-            "k8s:/a/b/c",
-            "K8S://a/b/c",
-            "k8s://a/b",
-            "k8s://a/b/",
-            "k8s://a b/c/d",
-            "k8s://a/b/c d",
-            "k8s:///b/c",
-            "slurm://c/acct//",
-        ] {
+        for bad in ["k8s:/a/b/c", "K8S://a/b/c", "k8s://a/b", "k8s://a/b/", "k8s://a b/c/d", "k8s://a/b/c d", "k8s:///b/c", "slurm://c/acct//"] {
             assert!(WorkloadKey::parse(bad).is_err(), "{bad}");
         }
     }

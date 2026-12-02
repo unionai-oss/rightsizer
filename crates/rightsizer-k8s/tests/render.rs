@@ -31,11 +31,10 @@ fn golden_job_only_resource_lines_change() {
     let out = text_of(&applied(&n, &r.patch));
     golden("job.minimal.yaml", &out);
     // Comments, quoting style and order are preserved; only these lines differ.
-    assert_eq!(changed_lines(&fixture("job.yaml"), &out), vec![
-        "              cpu: \"2\"        # tuned by hand in 2024",
-        "              memory: '12Gi'",
-        "              memory: 24Gi",
-    ]);
+    assert_eq!(
+        changed_lines(&fixture("job.yaml"), &out),
+        vec!["              cpu: \"2\"        # tuned by hand in 2024", "              memory: '12Gi'", "              memory: 24Gi",]
+    );
     // With annotations: only resource lines and three annotation lines.
     let r = a.render_with(&n, &req_fixed(&[decision(BUILD, Some(2000), Some(12 * 1024))])).unwrap();
     let out = text_of(&applied(&n, &r.patch));
@@ -50,10 +49,16 @@ fn golden_missing_resources_blocks_are_indented() {
     let a = adapter();
     let n = doc("job-no-resources.yaml");
     let r = a
-        .render_with(&n, &RenderRequest {
-            annotate: false,
-            ..req_fixed(&[decision("spec.template.spec.containers[eval]", Some(1500), Some(3 * 1024)), decision("spec.template.spec.containers[logs]", Some(100), Some(64))])
-        })
+        .render_with(
+            &n,
+            &RenderRequest {
+                annotate: false,
+                ..req_fixed(&[
+                    decision("spec.template.spec.containers[eval]", Some(1500), Some(3 * 1024)),
+                    decision("spec.template.spec.containers[logs]", Some(100), Some(64)),
+                ])
+            },
+        )
         .unwrap();
     let out = text_of(&applied(&n, &r.patch));
     golden("job-no-resources.yaml", &out);
@@ -67,7 +72,9 @@ fn golden_missing_resources_blocks_are_indented() {
 fn golden_multi_document() {
     let a = adapter();
     let n = doc("multi.yaml");
-    let r = a.render_with(&n, &RenderRequest { annotate: false, ..req_fixed(&[decision("2:spec.template.spec.containers[train]", Some(12000), Some(48 * 1024))]) }).unwrap();
+    let r = a
+        .render_with(&n, &RenderRequest { annotate: false, ..req_fixed(&[decision("2:spec.template.spec.containers[train]", Some(12000), Some(48 * 1024))]) })
+        .unwrap();
     let out = text_of(&applied(&n, &r.patch));
     golden("multi.yaml", &out);
     assert_eq!(changed_lines(&fixture("multi.yaml"), &out), vec!["              cpu: 12", "              memory: 48Gi"]);
@@ -211,7 +218,10 @@ fn recommend_and_observe_are_annotation_only() {
         assert!(v["metadata"]["annotations"]["rightsizer.io/recommendation"].as_str().unwrap().contains("12Gi"));
         assert!(v["metadata"]["annotations"].get("rightsizer.io/prior").is_none());
         // Once annotated, nothing more.
-        assert_eq!(a.render_with(&applied(&n, &r.patch), &RenderRequest { mode, ..req_fixed(&[decision(BUILD, Some(2000), Some(12 * 1024))]) }).unwrap().patch, Patch::None);
+        assert_eq!(
+            a.render_with(&applied(&n, &r.patch), &RenderRequest { mode, ..req_fixed(&[decision(BUILD, Some(2000), Some(12 * 1024))]) }).unwrap().patch,
+            Patch::None
+        );
     }
     let off = a.render_with(&doc("job.yaml"), &RenderRequest { mode: Mode::Off, ..req_fixed(&[decision(BUILD, Some(1), Some(1))]) }).unwrap();
     assert_eq!(off.patch, Patch::None);
@@ -222,13 +232,16 @@ fn kuberay_params_follow_resources() {
     let a = adapter();
     let n = doc("raycluster.yaml");
     let r = a
-        .render_with(&n, &RenderRequest {
-            annotate: false,
-            ..req_fixed(&[
-                decision("spec.headGroupSpec.template.spec.containers[ray-head]", Some(2000), Some(8 * 1024)),
-                decision("spec.workerGroupSpecs[cpu-workers].template.spec.containers[ray-worker]", Some(6000), Some(24 * 1024)),
-            ])
-        })
+        .render_with(
+            &n,
+            &RenderRequest {
+                annotate: false,
+                ..req_fixed(&[
+                    decision("spec.headGroupSpec.template.spec.containers[ray-head]", Some(2000), Some(8 * 1024)),
+                    decision("spec.workerGroupSpecs[cpu-workers].template.spec.containers[ray-worker]", Some(6000), Some(24 * 1024)),
+                ])
+            },
+        )
         .unwrap();
     let out = text_of(&applied(&n, &r.patch));
     golden("raycluster.yaml", &out);
@@ -256,7 +269,10 @@ fn trainjob_and_pod_level_render() {
     let n = admission(value("trainjob.yaml"), "ml");
     let p = render(&a, &n, &[decision("spec.trainer.resourcesPerNode", Some(24000), Some(192 * 1024))]);
     let v = object_of(&applied(&n, &p));
-    assert_eq!(v["spec"]["trainer"]["resourcesPerNode"], json!({"requests": {"cpu": "24", "memory": "192Gi", "nvidia.com/gpu": 4}, "limits": {"nvidia.com/gpu": 4}}));
+    assert_eq!(
+        v["spec"]["trainer"]["resourcesPerNode"],
+        json!({"requests": {"cpu": "24", "memory": "192Gi", "nvidia.com/gpu": 4}, "limits": {"nvidia.com/gpu": 4}})
+    );
     let n = admission(value("pod-level.yaml"), "ml");
     let p = render(&a, &n, &[decision("spec.resources", Some(1000), Some(2048))]);
     let v = object_of(&applied(&n, &p));

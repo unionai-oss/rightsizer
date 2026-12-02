@@ -19,8 +19,8 @@ use rightsizer_core::breaker::{BreakerObjects, BreakerScope};
 use rightsizer_core::{Decision, Mode, RunRecord, WorkloadKey};
 pub use rightsizer_history::Role;
 use rightsizer_history::{
-    BreakerRead, BufferOptions, BufferedWriter, CacheOptions, CachedStore, ClusterScope, ControlRead, HistoryRead as CacheRead,
-    HistoryStore, MemoryStore, StoreConfig, StoreError, StoreInfo, WriteOutcome,
+    BreakerRead, BufferOptions, BufferedWriter, CacheOptions, CachedStore, ClusterScope, ControlRead, HistoryRead as CacheRead, HistoryStore, MemoryStore,
+    StoreConfig, StoreError, StoreInfo, WriteOutcome,
 };
 
 use crate::clock::Clock;
@@ -56,11 +56,17 @@ pub async fn open_store(uri: Option<&str>, cfg: &HistoryConfig, role: Role) -> R
         return Ok(OpenedStore { store: Arc::new(MemoryStore::new()), keys: None });
     };
     if uri.starts_with("json://") || uri.starts_with("file+json://") {
-        return Err(StoreError::Config(format!(
-            "{uri}: the interim json:// store was removed; use sqlite:///path/history.db or file:///dir"
-        )));
+        return Err(StoreError::Config(format!("{uri}: the interim json:// store was removed; use sqlite:///path/history.db or file:///dir")));
     }
-    let sc = StoreConfig { uri: uri.to_string(), role, write_version: cfg.write_version, durable: cfg.durable, shared: cfg.shared, options: cfg.storage_options.clone(), ..StoreConfig::default() };
+    let sc = StoreConfig {
+        uri: uri.to_string(),
+        role,
+        write_version: cfg.write_version,
+        durable: cfg.durable,
+        shared: cfg.shared,
+        options: cfg.storage_options.clone(),
+        ..StoreConfig::default()
+    };
     Ok(OpenedStore { store: rightsizer_history::open(&sc).await?, keys: None })
 }
 

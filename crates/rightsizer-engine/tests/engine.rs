@@ -188,12 +188,7 @@ async fn metrics_cover_spec_names() {
     let r = rig(1.0).await;
     r.engine.decide(seed_req(prior_gib(8, 2), platform(), Mode::Enforce)).await;
     let text = r.engine.metrics().render();
-    for m in [
-        "rightsizer_decisions_total",
-        "rightsizer_decision_latency_seconds",
-        "rightsizer_held_total",
-        "rightsizer_outcome_join_ratio",
-    ] {
+    for m in ["rightsizer_decisions_total", "rightsizer_decision_latency_seconds", "rightsizer_held_total", "rightsizer_outcome_join_ratio"] {
         assert!(text.contains(m), "missing {m}");
     }
 }

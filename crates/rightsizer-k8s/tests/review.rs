@@ -94,7 +94,9 @@ fn generate_named_pod_prior_survives_name_generation() {
     let mut v = object_of(&applied(&n, &p));
     v["metadata"]["name"] = json!(format!("{name}-x7k2p"));
     let ex = adapter().extract_all(&Native::Object { value: v }, &settings().to_env(Some("ml"))).unwrap().pop().unwrap();
-    let orig = rightsizer_k8s::resources::spec_of(value("pod-guaranteed.yaml").pointer("/spec/containers/0/resources"), rightsizer_core::AcceleratorId::UnknownGpu).unwrap();
+    let orig =
+        rightsizer_k8s::resources::spec_of(value("pod-guaranteed.yaml").pointer("/spec/containers/0/resources"), rightsizer_core::AcceleratorId::UnknownGpu)
+            .unwrap();
     assert_eq!(ex.units[0].prior.spec.requests.memory, orig.requests.memory.or(orig.limits.memory));
 }
 
@@ -105,7 +107,10 @@ fn generate_named_pod_prior_survives_name_generation() {
 fn flyte_org_label_cannot_select_another_org() {
     let flyte = FlyteSettings { default_org: Some("acme".into()), ..Default::default() };
     let labels: std::collections::BTreeMap<String, String> =
-        [("project", "ml"), ("domain", "development"), ("task-name", "env.train"), ("organization", "othercorp")].into_iter().map(|(a, b)| (a.into(), b.into())).collect();
+        [("project", "ml"), ("domain", "development"), ("task-name", "env.train"), ("organization", "othercorp")]
+            .into_iter()
+            .map(|(a, b)| (a.into(), b.into()))
+            .collect();
     assert!(rightsizer_k8s::keys::flyte_key(&labels, "ml-development", &flyte).is_none(), "org label outside the namespace template is not trusted");
     // The configured org is fine.
     let mut ok = labels.clone();

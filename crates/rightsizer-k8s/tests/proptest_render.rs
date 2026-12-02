@@ -87,7 +87,12 @@ fn check_fixture(name: &str, cpus: &[u32], mems: &[u64]) -> Result<(), TestCaseE
         let ranges = resource_line_ranges(&before);
         for TextEdit { start, end, replacement } in edits {
             let inside = ranges.iter().any(|(s, e)| *start >= *s && *end <= *e);
-            let insertion = start == end && (*start == 0 || before.as_bytes()[start - 1] == b'\n' || replacement.starts_with('\n') || before[..*start].ends_with('{') || before[*start..].starts_with('}'));
+            let insertion = start == end
+                && (*start == 0
+                    || before.as_bytes()[start - 1] == b'\n'
+                    || replacement.starts_with('\n')
+                    || before[..*start].ends_with('{')
+                    || before[*start..].starts_with('}'));
             prop_assert!(inside || insertion, "edit {start}..{end} {replacement:?} outside resources in {name}");
         }
     }

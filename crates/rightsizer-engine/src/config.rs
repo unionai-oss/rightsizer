@@ -672,11 +672,7 @@ pub struct ConfigEnv {
 impl ConfigEnv {
     /// The real process environment.
     pub fn from_process() -> Self {
-        ConfigEnv {
-            vars: std::env::vars().collect(),
-            cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-            etc: PathBuf::from("/etc"),
-        }
+        ConfigEnv { vars: std::env::vars().collect(), cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), etc: PathBuf::from("/etc") }
     }
 
     /// Candidate config paths, in search order.
@@ -727,9 +723,7 @@ fn json_to_toml(v: serde_json::Value) -> Option<toml::Value> {
         },
         serde_json::Value::String(s) => toml::Value::String(s),
         serde_json::Value::Array(a) => toml::Value::Array(a.into_iter().map(json_to_toml).collect::<Option<_>>()?),
-        serde_json::Value::Object(o) => {
-            toml::Value::Table(o.into_iter().map(|(k, v)| json_to_toml(v).map(|v| (k, v))).collect::<Option<_>>()?)
-        }
+        serde_json::Value::Object(o) => toml::Value::Table(o.into_iter().map(|(k, v)| json_to_toml(v).map(|v| (k, v))).collect::<Option<_>>()?),
     })
 }
 
@@ -786,9 +780,8 @@ impl Config {
     }
 
     fn from_table(table: toml::Table, origin: &str) -> Result<Config, ConfigError> {
-        let c: Config = toml::Value::Table(table)
-            .try_into()
-            .map_err(|e: toml::de::Error| ConfigError::Parse { origin: origin.into(), message: e.to_string() })?;
+        let c: Config =
+            toml::Value::Table(table).try_into().map_err(|e: toml::de::Error| ConfigError::Parse { origin: origin.into(), message: e.to_string() })?;
         c.validate()?;
         Ok(c)
     }
@@ -878,11 +871,7 @@ mod tests {
     use super::*;
 
     fn env(dir: &Path, vars: &[(&str, &str)]) -> ConfigEnv {
-        ConfigEnv {
-            vars: vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-            cwd: dir.join("cwd"),
-            etc: dir.join("etc"),
-        }
+        ConfigEnv { vars: vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), cwd: dir.join("cwd"), etc: dir.join("etc") }
     }
 
     fn write(p: &Path, s: &str) {

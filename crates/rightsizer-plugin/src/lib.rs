@@ -27,8 +27,8 @@ use futures::stream::BoxStream;
 use serde::{Deserialize, Serialize};
 
 pub use rightsizer_core::{
-    AcceleratorId, Constraints, ContextSeed, GroupId, InputRef, CodeRef, PlatformRef, PlatformState, Prior,
-    ResourceSpec, RunRecord, Tenant, UnitId, WorkloadKey,
+    AcceleratorId, CodeRef, Constraints, ContextSeed, GroupId, InputRef, PlatformRef, PlatformState, Prior, ResourceSpec, RunRecord, Tenant, UnitId,
+    WorkloadKey,
 };
 
 pub mod client;
@@ -440,12 +440,12 @@ mod tests {
     #[test]
     fn text_edits_apply_from_the_end() {
         let t = "#SBATCH --mem=64G\n#SBATCH -c 8\n";
-        let edits = vec![
-            TextEdit { start: 14, end: 17, replacement: "24G".into() },
-            TextEdit { start: 29, end: 30, replacement: "4".into() },
-        ];
+        let edits = vec![TextEdit { start: 14, end: 17, replacement: "24G".into() }, TextEdit { start: 29, end: 30, replacement: "4".into() }];
         assert_eq!(apply_text_edits(t, &edits).unwrap(), "#SBATCH --mem=24G\n#SBATCH -c 4\n");
-        assert!(apply_text_edits(t, &[TextEdit { start: 0, end: 5, replacement: String::new() }, TextEdit { start: 3, end: 6, replacement: String::new() }]).is_err());
+        assert!(
+            apply_text_edits(t, &[TextEdit { start: 0, end: 5, replacement: String::new() }, TextEdit { start: 3, end: 6, replacement: String::new() }])
+                .is_err()
+        );
         assert!(apply_text_edits(t, &[TextEdit { start: 0, end: 500, replacement: String::new() }]).is_err());
     }
 

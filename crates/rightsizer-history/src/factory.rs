@@ -250,8 +250,8 @@ pub fn s3_builder(
     allow_http: bool,
     opts: &StoreOptions,
 ) -> Result<object_store::aws::AmazonS3Builder, StoreError> {
-    use object_store::aws::{AmazonS3Builder, AmazonS3ConfigKey, S3ConditionalPut};
     use object_store::ClientConfigKey;
+    use object_store::aws::{AmazonS3Builder, AmazonS3ConfigKey, S3ConditionalPut};
     let mut b = AmazonS3Builder::from_env().with_bucket_name(bucket).with_conditional_put(S3ConditionalPut::ETagMatch);
     if let Some(e) = endpoint {
         b = b.with_endpoint(e);
@@ -391,10 +391,7 @@ pub fn parse_uri(uri: &str) -> Result<StoreUri, StoreError> {
         if !p.starts_with('/') {
             return Err(bad("file URIs must be absolute (file:///path)"));
         }
-        let decoded = url::Url::parse(&format!("file://{p}"))
-            .ok()
-            .and_then(|x| x.to_file_path().ok())
-            .unwrap_or_else(|| PathBuf::from(p));
+        let decoded = url::Url::parse(&format!("file://{p}")).ok().and_then(|x| x.to_file_path().ok()).unwrap_or_else(|| PathBuf::from(p));
         return Ok(StoreUri::Local { path: decoded });
     }
     if !u.contains("://") {
@@ -415,7 +412,6 @@ pub fn parse_uri(uri: &str) -> Result<StoreUri, StoreError> {
         s => Err(bad(&format!("unknown scheme {s:?}"))),
     }
 }
-
 
 fn object_opts(cfg: &StoreConfig, durable: bool, shared: bool) -> ObjectStoreOptions {
     let mut o = ObjectStoreOptions {
@@ -461,11 +457,9 @@ pub async fn open(cfg: &StoreConfig) -> Result<Arc<dyn HistoryStore>, StoreError
     let uri = parse_uri(&cfg.uri)?;
     Ok(match uri {
         StoreUri::Memory => {
-            {
             let mut m = MemoryStore::new();
             m.client_credentials = cfg.role == Role::Client;
             Arc::new(m)
-        }
         }
         StoreUri::Local { path } => {
             std::fs::create_dir_all(&path).map_err(|e| StoreError::Config(format!("{}: {e}", path.display())))?;
@@ -477,12 +471,7 @@ pub async fn open(cfg: &StoreConfig) -> Result<Arc<dyn HistoryStore>, StoreError
             #[cfg(feature = "sqlite")]
             {
                 use crate::sqlite::{SqliteOptions, SqliteStore};
-                let mut o = SqliteOptions {
-                    role: cfg.role,
-                    write_version: cfg.write_version,
-                    allow_network_fs: cfg.allow_network_fs,
-                    ..Default::default()
-                };
+                let mut o = SqliteOptions { role: cfg.role, write_version: cfg.write_version, allow_network_fs: cfg.allow_network_fs, ..Default::default() };
                 if let Some(h) = &cfg.holder {
                     o.holder = h.clone();
                 }
@@ -577,9 +566,10 @@ mod tests {
 
     #[test]
     fn store_options_are_redacted() {
-        let o: StoreOptions = [("AWS_ACCESS_KEY_ID", "AKIAEXAMPLE"), ("secret_access_key", "s3cr3t"), ("endpoint", "http://minio:9000"), ("region", "eu-west-1")]
-            .into_iter()
-            .collect();
+        let o: StoreOptions =
+            [("AWS_ACCESS_KEY_ID", "AKIAEXAMPLE"), ("secret_access_key", "s3cr3t"), ("endpoint", "http://minio:9000"), ("region", "eu-west-1")]
+                .into_iter()
+                .collect();
         assert_eq!(o.get("aws_access_key_id"), Some("AKIAEXAMPLE"), "keys are case-insensitive");
         let dbg = format!("{:?}", StoreConfig::new("s3://b/p").options(o.clone()));
         assert!(!dbg.contains("AKIAEXAMPLE") && !dbg.contains("s3cr3t"), "{dbg}");
@@ -606,15 +596,10 @@ mod tests {
     fn s3_options_map_onto_the_builder() {
         use object_store::ClientConfigKey;
         use object_store::aws::AmazonS3ConfigKey as K;
-        let o: StoreOptions = [
-            ("key", "AKIAEXAMPLE"),
-            ("secret", "s3cr3t"),
-            ("token", "sess"),
-            ("endpoint_url", "http://minio:9000"),
-            ("region_name", "eu-west-1"),
-        ]
-        .into_iter()
-        .collect();
+        let o: StoreOptions =
+            [("key", "AKIAEXAMPLE"), ("secret", "s3cr3t"), ("token", "sess"), ("endpoint_url", "http://minio:9000"), ("region_name", "eu-west-1")]
+                .into_iter()
+                .collect();
         let b = s3_builder("bucket", None, None, false, &o).unwrap();
         assert_eq!(b.get_config_value(&K::AccessKeyId).as_deref(), Some("AKIAEXAMPLE"));
         assert_eq!(b.get_config_value(&K::SecretAccessKey).as_deref(), Some("s3cr3t"));

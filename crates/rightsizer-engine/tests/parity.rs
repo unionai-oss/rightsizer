@@ -120,7 +120,16 @@ fn gpu_shape(devs: &[Dev], i: usize) -> GpuShape {
 
 /// Rightsizer's cost of the tuner action `(m, c, g)` on a row, under `semantics`.
 #[allow(clippy::too_many_arguments)]
-fn rightsizer_cost(row: &Row, m: usize, c: usize, g: usize, (oom_penalty, delay_penalty): (f64, f64), semantics: CostSemantics, fx: &Value, devs: &[Dev]) -> f64 {
+fn rightsizer_cost(
+    row: &Row,
+    m: usize,
+    c: usize,
+    g: usize,
+    (oom_penalty, delay_penalty): (f64, f64),
+    semantics: CostSemantics,
+    fx: &Value,
+    devs: &[Dev],
+) -> f64 {
     let grid = Grid::tuner_v1();
     let mem_vals: Vec<f64> = grid.memory.iter().map(|b| b.0 as f64).collect();
     let gpu_cells: Vec<f64> = fx["grids"]["gpu_gib"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
@@ -140,9 +149,23 @@ fn rightsizer_cost(row: &Row, m: usize, c: usize, g: usize, (oom_penalty, delay_
     };
     // Shapes: the tuner's m6i.xlarge, and each GPU device as a node whose host
     // CPU and memory come with it (the tuner prices a GPU pod at the instance's price).
-    let mut nodes = vec![NodeShape { name: Some("m6i.xlarge".into()), cpu: MilliCpu::cores(4), memory: Bytes::gib(16), gpu: None, price_per_hour: 0.192, host_per_gpu: None }];
+    let mut nodes = vec![NodeShape {
+        name: Some("m6i.xlarge".into()),
+        cpu: MilliCpu::cores(4),
+        memory: Bytes::gib(16),
+        gpu: None,
+        price_per_hour: 0.192,
+        host_per_gpu: None,
+    }];
     for d in devs {
-        nodes.push(NodeShape { name: None, cpu: MilliCpu::cores(100_000), memory: Bytes::gib(1 << 20), gpu: Some(GpuShape { accel: d.accel, count: d.n }), price_per_hour: d.price, host_per_gpu: None });
+        nodes.push(NodeShape {
+            name: None,
+            cpu: MilliCpu::cores(100_000),
+            memory: Bytes::gib(1 << 20),
+            gpu: Some(GpuShape { accel: d.accel, count: d.n }),
+            price_per_hour: d.price,
+            host_per_gpu: None,
+        });
     }
     let cand_gpu = (g != 0).then(|| gpu_shape(devs, device_for(devs, gpu_cells[g - 1])));
     let cand = if gpu_task {
@@ -175,7 +198,13 @@ fn rightsizer_cost(row: &Row, m: usize, c: usize, g: usize, (oom_penalty, delay_
             }
         }
     }
-    let ladder = LadderPlan { factor: 2.0, steps: if gpu_task { gpu_chain.len() as u32 } else { 7 }, final_floor: None, ceiling: *grid.memory.last().unwrap(), gpu_chain };
+    let ladder = LadderPlan {
+        factor: 2.0,
+        steps: if gpu_task { gpu_chain.len() as u32 } else { 7 },
+        final_floor: None,
+        ceiling: *grid.memory.last().unwrap(),
+        gpu_chain,
+    };
     let mut platform = PlatformRef::new("k8s");
     platform.retry.ladder = Some(Ladder::caller());
     let prior = Requests::default();
@@ -264,7 +293,10 @@ fn decision_rule_reproduces_tuner_scorer_costs_on_k8s2_rows() {
     eprintln!("parity worst: {:.2e} {}", worst.0, worst.1);
     eprintln!(
         "under SPEC §7.2 semantics instead: {} of {} within 1%, mean rel diff {:.3}, max {:.3}",
-        spec_semantics.within_1pct, spec_semantics.n, spec_semantics.mean(), spec_semantics.max_rel
+        spec_semantics.within_1pct,
+        spec_semantics.n,
+        spec_semantics.mean(),
+        spec_semantics.max_rel
     );
     eprintln!("out of scope (GPU task asked with no GPU): {} costs, mean rel diff {:.3}", gap.n, gap.mean());
     assert!(total > 4000, "fixture too small: {total}");

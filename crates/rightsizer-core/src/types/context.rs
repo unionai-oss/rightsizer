@@ -155,8 +155,7 @@ impl OverheadModel {
     /// midpoints of its neighbours' levels (the first from 0, the last to 1),
     /// which puts the upper tail on the top quantile: conservative.
     pub fn memory_points(&self) -> Vec<(f64, f64)> {
-        let mut q: Vec<(f64, f64)> =
-            self.memory_mib.iter().filter(|(p, v)| p.is_finite() && v.is_finite()).map(|&(p, v)| (p as f64, v.max(0.0))).collect();
+        let mut q: Vec<(f64, f64)> = self.memory_mib.iter().filter(|(p, v)| p.is_finite() && v.is_finite()).map(|&(p, v)| (p as f64, v.max(0.0))).collect();
         if q.is_empty() {
             return vec![(1.0, 0.0)];
         }
@@ -481,7 +480,11 @@ mod tests {
         c.rows = Some(1);
         let mut d = InputMeta::blob("y", 5);
         d.rows = Some(2);
-        let orders = [vec![a.clone(), b.clone(), c.clone(), d.clone()], vec![d.clone(), c.clone(), b.clone(), a.clone()], vec![b.clone(), d.clone(), a.clone(), c.clone()]];
+        let orders = [
+            vec![a.clone(), b.clone(), c.clone(), d.clone()],
+            vec![d.clone(), c.clone(), b.clone(), a.clone()],
+            vec![b.clone(), d.clone(), a.clone(), c.clone()],
+        ];
         let mut seen = Vec::new();
         for inputs in orders {
             let mut ctx = WorkloadContext {

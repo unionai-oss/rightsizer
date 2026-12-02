@@ -26,8 +26,34 @@ impl FsKind {
 
 /// Network / FUSE filesystem type names (macOS, BSD; Linux `/proc/mounts` names).
 const NETWORK_NAMES: &[&str] = &[
-    "nfs", "nfs4", "smbfs", "smb", "smb2", "smb3", "cifs", "afpfs", "webdav", "macfuse", "osxfuse", "fusefs", "fuse", "fuseblk",
-    "9p", "ceph", "glusterfs", "lustre", "gpfs", "afs", "coda", "sshfs", "s3fs", "gcsfuse", "beegfs", "ocfs2", "gfs2", "davfs",
+    "nfs",
+    "nfs4",
+    "smbfs",
+    "smb",
+    "smb2",
+    "smb3",
+    "cifs",
+    "afpfs",
+    "webdav",
+    "macfuse",
+    "osxfuse",
+    "fusefs",
+    "fuse",
+    "fuseblk",
+    "9p",
+    "ceph",
+    "glusterfs",
+    "lustre",
+    "gpfs",
+    "afs",
+    "coda",
+    "sshfs",
+    "s3fs",
+    "gcsfuse",
+    "beegfs",
+    "ocfs2",
+    "gfs2",
+    "davfs",
 ];
 
 /// Linux `statfs.f_type` magic numbers of network / FUSE / cluster filesystems.
@@ -104,14 +130,7 @@ fn detect_existing(p: &Path) -> FsKind {
     }
 }
 
-#[cfg(not(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "linux",
-    target_os = "android"
-)))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "linux", target_os = "android")))]
 fn detect_existing(_: &Path) -> FsKind {
     FsKind::Unknown
 }
@@ -120,9 +139,7 @@ fn detect_existing(_: &Path) -> FsKind {
 pub fn is_temp(path: &Path) -> bool {
     let canon = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let p = canon(path);
-    [std::env::temp_dir(), "/tmp".into(), "/dev/shm".into(), "/private/tmp".into(), "/private/var/folders".into()]
-        .iter()
-        .any(|t| p.starts_with(canon(t)))
+    [std::env::temp_dir(), "/tmp".into(), "/dev/shm".into(), "/private/tmp".into(), "/private/var/folders".into()].iter().any(|t| p.starts_with(canon(t)))
 }
 
 #[cfg(test)]

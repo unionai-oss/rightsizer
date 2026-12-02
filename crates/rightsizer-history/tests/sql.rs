@@ -111,11 +111,14 @@ async fn sqlite_races_across_connections() {
     }
     assert_eq!(wins, 1);
     let r = rec(&k1(), "dup", 1, Utc::now());
-    let tasks: Vec<_> = stores.iter().map(|s| {
-        let s = s.clone();
-        let r = r.clone();
-        tokio::spawn(async move { s.put_run(&r).await.unwrap() })
-    }).collect();
+    let tasks: Vec<_> = stores
+        .iter()
+        .map(|s| {
+            let s = s.clone();
+            let r = r.clone();
+            tokio::spawn(async move { s.put_run(&r).await.unwrap() })
+        })
+        .collect();
     let mut ins = 0;
     for t in tasks {
         ins += (t.await.unwrap() == rightsizer_history::PutOutcome::Inserted) as usize;

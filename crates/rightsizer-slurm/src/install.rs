@@ -105,7 +105,8 @@ pub fn read_header(text: &str) -> BTreeMap<String, String> {
         if let Some((k, v)) = l.split_once('=') {
             let k = k.trim();
             let v = v.trim();
-            let v = v.strip_prefix('"').and_then(|v| v.strip_suffix('"')).map(|v| v.replace("\\\"", "\"").replace("\\\\", "\\")).unwrap_or_else(|| v.to_string());
+            let v =
+                v.strip_prefix('"').and_then(|v| v.strip_suffix('"')).map(|v| v.replace("\\\"", "\"").replace("\\\\", "\\")).unwrap_or_else(|| v.to_string());
             m.insert(k.to_string(), v);
         }
     }

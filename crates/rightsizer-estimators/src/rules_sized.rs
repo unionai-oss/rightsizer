@@ -46,8 +46,8 @@ use rightsizer_core::safety::scale;
 use rightsizer_core::{Estimate, EstimateKind, InputFormat, Provenance, RunRecord, WorkloadContext};
 
 use crate::common::{
-    Bump, MIB, Obs, Resource, censored_max, cpu_mean_obs, cpu_peak_obs, duration_estimate, durations, gpu_obs, learnable, lognormal_cells,
-    memory_demand_obs, prefer_same_digest, staged_now, t_peak_median,
+    Bump, MIB, Obs, Resource, censored_max, cpu_mean_obs, cpu_peak_obs, duration_estimate, durations, gpu_obs, learnable, lognormal_cells, memory_demand_obs,
+    prefer_same_digest, staged_now, t_peak_median,
 };
 use crate::{EstimateAxis, EstimateError, Estimator, EstimatorInfo, Needs};
 
@@ -259,13 +259,7 @@ impl RulesSized {
                 id: Self::ID.into(),
                 version: Self::VERSION.into(),
                 grids: vec![grid.id.clone()],
-                axes: vec![
-                    EstimateAxis::Memory,
-                    EstimateAxis::CpuMean,
-                    EstimateAxis::CpuPeak,
-                    EstimateAxis::GpuMemory,
-                    EstimateAxis::Duration,
-                ],
+                axes: vec![EstimateAxis::Memory, EstimateAxis::CpuMean, EstimateAxis::CpuPeak, EstimateAxis::GpuMemory, EstimateAxis::Duration],
                 kind: EstimateKind::Demand,
                 needs: Needs { code: false, history: true, input_bytes: true },
                 features: rightsizer_features::FEATURES_VERSION.into(),
@@ -294,11 +288,8 @@ impl RulesSized {
             let bump = p.bump();
             let obs = memory_demand_obs(anchor, o, st)?;
             let s = scale(b_now, anchor.input_bytes());
-            let (mut center, mut lower) = if obs.is_lower_bound() {
-                (bump.apply(obs.value, Resource::Memory) * s, obs.value * s)
-            } else {
-                (obs.value * s * p.margin, 0.0)
-            };
+            let (mut center, mut lower) =
+                if obs.is_lower_bound() { (bump.apply(obs.value, Resource::Memory) * s, obs.value * s) } else { (obs.value * s * p.margin, 0.0) };
             // Other lower bounds from runs no larger than this one.
             for r in &cands {
                 let Some(ob) = memory_demand_obs(r, o, st).filter(Obs::is_lower_bound) else { continue };
@@ -407,14 +398,8 @@ mod tests {
     use rightsizer_core::*;
 
     fn mem_center(e: &Estimate) -> f64 {
-        let d = rightsizer_core::normalize::normalize_axis(
-            e.memory.as_ref().unwrap(),
-            &Grid::rs_grid_v1(),
-            rightsizer_core::grid::GridAxis::Memory,
-            0.35,
-            "m",
-        )
-        .unwrap();
+        let d = rightsizer_core::normalize::normalize_axis(e.memory.as_ref().unwrap(), &Grid::rs_grid_v1(), rightsizer_core::grid::GridAxis::Memory, 0.35, "m")
+            .unwrap();
         d.median()
     }
 
@@ -502,8 +487,7 @@ mod tests {
     #[tokio::test]
     async fn oom_anchor_shifts_mass_up() {
         let mut oom = record("o", RunStatus::OomKilled, Some(Measurement::exact(gib(2.0))), Some(100));
-        oom.requested =
-            Some(ResourceSpec { requests: Requests { memory: Some(Bytes::gib(2)), ..Default::default() }, limits: Default::default() });
+        oom.requested = Some(ResourceSpec { requests: Requests { memory: Some(Bytes::gib(2)), ..Default::default() }, limits: Default::default() });
         let ctx = ctx_with(vec![InputMeta::blob("x", 100)], vec![oom]);
         let est = RulesSized::default();
         let MemoryBasis::Warm { center, lower, .. } = est.memory_basis(&ctx).unwrap() else { panic!() };
@@ -520,12 +504,7 @@ mod tests {
         // Nearest run is an exact 1Gi at the same size, but a run with
         // smaller inputs OOMed at 3Gi: demand ≥ 3Gi.
         let exact = record("e", RunStatus::Succeeded, Some(Measurement::exact(gib(1.0))), Some(1000));
-        let oom = record(
-            "o",
-            RunStatus::OomKilled,
-            Some(Measurement { value: gib(3.0), censor: Censor::AtLeast, resolution_s: None }),
-            Some(500),
-        );
+        let oom = record("o", RunStatus::OomKilled, Some(Measurement { value: gib(3.0), censor: Censor::AtLeast, resolution_s: None }), Some(500));
         let ctx = ctx_with(vec![InputMeta::blob("x", 1000)], vec![exact, oom]);
         let MemoryBasis::Warm { anchor, center, lower, .. } = RulesSized::default().memory_basis(&ctx).unwrap() else { panic!() };
         assert_eq!(anchor, "e");

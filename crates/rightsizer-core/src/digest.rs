@@ -48,10 +48,8 @@ pub fn context_digest(ctx: &WorkloadContext) -> String {
 /// History watermark: SHA-256 of the sorted ids of the included records
 /// (SPEC §6.3). A record's id is `(invocation_id, attempt, source)`.
 pub fn history_watermark(history: &[RunRecord]) -> String {
-    let mut ids: Vec<String> = history
-        .iter()
-        .map(|r| format!("{}#{}#{}", r.invocation_id, r.attempt, serde_json::to_string(&r.source).unwrap_or_default()))
-        .collect();
+    let mut ids: Vec<String> =
+        history.iter().map(|r| format!("{}#{}#{}", r.invocation_id, r.attempt, serde_json::to_string(&r.source).unwrap_or_default())).collect();
     ids.sort();
     sha256_hex(ids.join("\n").as_bytes())
 }

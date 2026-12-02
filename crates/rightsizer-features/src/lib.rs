@@ -147,11 +147,7 @@ pub fn known_inputs(refs: &[InputRef]) -> Vec<InputMeta> {
         .map(|r| InputMeta {
             name: r.name.clone(),
             uri_hash: None,
-            format: r.format.unwrap_or(if r.scalar.is_some() {
-                rightsizer_core::InputFormat::Scalar
-            } else {
-                rightsizer_core::InputFormat::Blob
-            }),
+            format: r.format.unwrap_or(if r.scalar.is_some() { rightsizer_core::InputFormat::Scalar } else { rightsizer_core::InputFormat::Blob }),
             bytes: r.bytes,
             rows: None,
             columns: None,

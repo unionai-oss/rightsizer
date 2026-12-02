@@ -90,7 +90,9 @@ pub fn parse_native(native: &Native) -> Result<Submission> {
                     }
                     Ok(Submission { objects: vec![Object { value: obj, doc_index: None }], admission: Some(adm), docs: None })
                 }
-                None if value.get("kind").is_some() => Ok(Submission { objects: vec![Object { value: value.clone(), doc_index: None }], admission: None, docs: None }),
+                None if value.get("kind").is_some() => {
+                    Ok(Submission { objects: vec![Object { value: value.clone(), doc_index: None }], admission: None, docs: None })
+                }
                 None => Err(PluginError::InvalidNative("expected an AdmissionReview, an AdmissionRequest or a K8s object".into())),
             }
         }
@@ -394,11 +396,20 @@ pub fn containers(spec: &Value, spec_path: &Path) -> Vec<ContainerRef> {
 pub fn string_map(v: &Value, ptr: &str) -> BTreeMap<String, String> {
     v.pointer(ptr)
         .and_then(Value::as_object)
-        .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), match v {
-            Value::String(s) => s.clone(),
-            Value::Null => return None,
-            other => other.to_string(),
-        }))).collect())
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| {
+                    Some((
+                        k.clone(),
+                        match v {
+                            Value::String(s) => s.clone(),
+                            Value::Null => return None,
+                            other => other.to_string(),
+                        },
+                    ))
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 

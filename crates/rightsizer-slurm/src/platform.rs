@@ -6,8 +6,7 @@
 use async_trait::async_trait;
 
 use rightsizer_core::{
-    Bytes, GpuShape, Ladder, LadderDriver, MilliCpu, NodeShape, PlatformRef, PlatformRetry, PlatformState, PriceModel, Quota, Requests,
-    ScalarValue, Tenant,
+    Bytes, GpuShape, Ladder, LadderDriver, MilliCpu, NodeShape, PlatformRef, PlatformRetry, PlatformState, PriceModel, Quota, Requests, ScalarValue, Tenant,
 };
 use rightsizer_plugin::{AcceleratorMap, AdapterEnv, PlatformModel, Result, Unit};
 
@@ -86,7 +85,14 @@ impl SlurmPlatform {
             gpu_count: lim.gpus.map(|g| g as u32),
             ephemeral_storage: None,
         });
-        PlatformState { shapes, request_model: Default::default(), price: PriceModel::Packed, quota, floors: Requests::default(), cpu_granularity: Some(MilliCpu(1000)) }
+        PlatformState {
+            shapes,
+            request_model: Default::default(),
+            price: PriceModel::Packed,
+            quota,
+            floors: Requests::default(),
+            cpu_granularity: Some(MilliCpu(1000)),
+        }
     }
 }
 

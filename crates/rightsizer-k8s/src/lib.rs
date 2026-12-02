@@ -33,6 +33,7 @@ pub mod keys;
 pub mod ladder;
 pub mod ledger;
 pub mod limitrange;
+pub mod manifests;
 pub mod mode;
 pub mod objects;
 pub mod prior;
@@ -41,7 +42,6 @@ pub mod resources;
 pub mod restore;
 pub mod settings;
 pub mod validate;
-pub mod manifests;
 pub mod view;
 
 #[cfg(feature = "engine")]

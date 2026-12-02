@@ -26,8 +26,7 @@ mod tests {
     #[test]
     fn defaults_drop_source_names_strings_labels() {
         let mut i = InputMeta::blob("x", 10);
-        i.columns =
-            Some(ColumnsInfo { total: 2, numeric: 1, string: 1, names: Some(vec!["ssn".into(), "age".into()]), ..Default::default() });
+        i.columns = Some(ColumnsInfo { total: 2, numeric: 1, string: 1, names: Some(vec!["ssn".into(), "age".into()]), ..Default::default() });
         let mut s = InputMeta::blob("who", 0);
         s.scalar = Some(ScalarValue::Str("alice".into()));
         let mut n = InputMeta::blob("k", 0);

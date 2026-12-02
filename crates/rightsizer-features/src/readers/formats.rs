@@ -224,11 +224,7 @@ pub(crate) async fn safetensors(f: &mut Fetch<'_>, path: &Path, size: u64) -> Re
 
 /// Parameter count, majority dtype and (single-tensor) shape of a
 /// safetensors file, from its header.
-pub(crate) async fn safetensors_header(
-    f: &mut Fetch<'_>,
-    path: &Path,
-    size: u64,
-) -> Result<(u64, Option<String>, Option<Vec<u64>>), FeatureError> {
+pub(crate) async fn safetensors_header(f: &mut Fetch<'_>, path: &Path, size: u64) -> Result<(u64, Option<String>, Option<Vec<u64>>), FeatureError> {
     if size < 8 {
         return Err(malformed("safetensors", "file too small"));
     }

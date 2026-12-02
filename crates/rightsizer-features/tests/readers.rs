@@ -147,8 +147,7 @@ async fn magic_bytes_detection() {
     let npy = npy_bytes("<i8", &[2], &[0; 16]);
     let st = safetensors_bytes(&[("w", "F32", &[2, 2], 4)]);
     let arrow = fixture("table.arrow");
-    let store = mem_store(&[("p", pq), ("n", npy), ("s", st), ("a", arrow), ("b", b"hello world".to_vec()), ("z.gz", b"PAR1xxxx".to_vec())])
-        .await;
+    let store = mem_store(&[("p", pq), ("n", npy), ("s", st), ("a", arrow), ("b", b"hello world".to_vec()), ("z.gz", b"PAR1xxxx".to_vec())]).await;
     let r = OneStore::new(store);
     let refs: Vec<InputRef> = ["p", "n", "s", "a", "b", "z.gz"].iter().map(|n| input(n, &format!("mem://{n}"))).collect();
     let out = read_inputs_with(&refs, &r, &opts()).await;

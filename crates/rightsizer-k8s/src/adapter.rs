@@ -13,8 +13,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rightsizer_core::{
-    AcceleratorId, Axis, Bytes, GpuShape, Hold, HoldReason, Ladder, MilliCpu, Mode, NodeShape, PlatformRef, PlatformRetry, PlatformState,
-    Quota, ResourceSpec, ScalarValue, Tenant, UnitId,
+    AcceleratorId, Axis, Bytes, GpuShape, Hold, HoldReason, Ladder, MilliCpu, Mode, NodeShape, PlatformRef, PlatformRetry, PlatformState, Quota, ResourceSpec,
+    ScalarValue, Tenant, UnitId,
 };
 use rightsizer_plugin::{AcceleratorMap, Adapter, AdapterEnv, Extracted, Native, Patch, PlatformModel, PluginError, Rejection, Result, SkipReason, Unit};
 use serde_json::Value;
@@ -160,7 +160,15 @@ impl K8sAdapter {
                 out.push(Extracted { tenant: t, units: vec![], skip: Some(SkipReason::Unsupported { detail: format!("operation {op}") }) });
                 continue;
             }
-            let cx = ExtractCtx { settings: &settings, accel: &accel, keys: self.keys.as_ref(), namespace: &ns, admission: sub.admission.is_some(), multi: sub.multi(), include_sized };
+            let cx = ExtractCtx {
+                settings: &settings,
+                accel: &accel,
+                keys: self.keys.as_ref(),
+                namespace: &ns,
+                admission: sub.admission.is_some(),
+                multi: sub.multi(),
+                include_sized,
+            };
             out.push(extract::extract_object(&o.value, o.doc_index, &cx)?);
         }
         Ok(out)
@@ -184,10 +192,15 @@ impl K8sAdapter {
 
     /// Validate at a given time (ledger expiry).
     pub fn validate_at(&self, native: &Native, patch: &Patch, env: &AdapterEnv, now: DateTime<Utc>) -> Result<(), Rejection> {
-        let sub = objects::parse_native(native).map_err(|e| Rejection { reason: validate::check::POD_SPEC.into(), detail: Some(e.to_string()), field: None })?;
+        let sub =
+            objects::parse_native(native).map_err(|e| Rejection { reason: validate::check::POD_SPEC.into(), detail: Some(e.to_string()), field: None })?;
         let settings = self.settings_for(env).map_err(|e| Rejection { reason: "config".into(), detail: Some(e.to_string()), field: None })?;
         let obj = sub.objects.first().map(|o| o.value.clone()).unwrap_or(Value::Null);
-        let ns = Self::namespace_of(&sub, &obj, env).map_err(|e| Rejection { reason: validate::check::POD_SPEC.into(), detail: Some(e.to_string()), field: None })?;
+        let ns = Self::namespace_of(&sub, &obj, env).map_err(|e| Rejection {
+            reason: validate::check::POD_SPEC.into(),
+            detail: Some(e.to_string()),
+            field: None,
+        })?;
         let cx = ValidateCtx { settings: &settings, ledger: self.ledger.as_ref(), namespace: &ns, now };
         validate::validate(&sub, patch, &cx)
     }
@@ -245,7 +258,10 @@ impl K8sAdapter {
             let prior_mem = prior.requests.memory.or(prior.limits.memory);
             match autopilot::normalize_pod_spec(&spec1, ap) {
                 Err(e) => {
-                    for (axis, p, n) in [(Axis::Cpu, prior_cpu.map(|c| c.0 as u64), f.spec.requests.cpu.map(|c| c.0 as u64)), (Axis::Memory, prior_mem.map(|b| b.0), f.spec.requests.memory.map(|b| b.0))] {
+                    for (axis, p, n) in [
+                        (Axis::Cpu, prior_cpu.map(|c| c.0 as u64), f.spec.requests.cpu.map(|c| c.0 as u64)),
+                        (Axis::Memory, prior_mem.map(|b| b.0), f.spec.requests.memory.map(|b| b.0)),
+                    ] {
                         if n > p {
                             f.holds.push(Hold::with(axis, HoldReason::Platform, format!("autopilot: {}", e.detail)));
                             match axis {
@@ -370,7 +386,8 @@ pub fn node_shapes(settings: &K8sSettings, accel: &AcceleratorMap) -> Vec<NodeSh
         let a = n.pointer("/status/allocatable");
         let Some(cpu) = a.and_then(|a| a.get("cpu")).and_then(|v| crate::resources::cpu_of(v).ok()) else { continue };
         let Some(mem) = a.and_then(|a| a.get("memory")).and_then(|v| crate::resources::bytes_of(v).ok()) else { continue };
-        let count: u32 = crate::resources::GPU_RESOURCES.iter().filter_map(|g| a.and_then(|a| a.get(*g)).and_then(|v| crate::resources::count_of(v).ok())).sum();
+        let count: u32 =
+            crate::resources::GPU_RESOURCES.iter().filter_map(|g| a.and_then(|a| a.get(*g)).and_then(|v| crate::resources::count_of(v).ok())).sum();
         let labels = objects::string_map(n, "/metadata/labels");
         let gpu = (count > 0).then(|| {
             let id = gpu::GPU_LABELS.iter().find_map(|l| labels.get(*l)).map(|v| accel.canonical(v)).unwrap_or(AcceleratorId::UnknownGpu);
@@ -423,4 +440,3 @@ impl PlatformModel for K8sAdapter {
         &self.accel
     }
 }
-

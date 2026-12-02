@@ -313,7 +313,8 @@ impl Decider for SocketDecider {
         self.call::<_, serde_json::Value>(method::LEASE, &p, self.timeout).await.map(|_| ())
     }
     async fn close_lease(&self, key: &WorkloadKey, invocation_id: &str, status: RunStatus) -> rightsizer_plugin::Result<()> {
-        let p = LeaseParams { action: LeaseAction::Close, record: None, key: Some(key.clone()), invocation_id: Some(invocation_id.into()), status: Some(status) };
+        let p =
+            LeaseParams { action: LeaseAction::Close, record: None, key: Some(key.clone()), invocation_id: Some(invocation_id.into()), status: Some(status) };
         self.call::<_, serde_json::Value>(method::LEASE, &p, self.timeout).await.map(|_| ())
     }
     async fn sign(&self, native: &Native, decision_ids: &[Ulid]) -> rightsizer_plugin::Result<Option<String>> {
@@ -387,7 +388,15 @@ async fn sbatch(cfg: &Config, rest: Vec<String>) -> Result<(), Fail> {
         let svc = crate::daemon::slurm_service(cfg).ok_or_else(|| Fail::config("--local needs [slurm] cluster and token_key_file"))?;
         let uid = rightsizer_plugin::server::current_uid().unwrap_or(u32::MAX);
         let who = svc.identity(uid);
-        let tenants: Vec<String> = cfg.serve.tenants_by_uid.get(&uid.to_string()).into_iter().chain(who.user.as_ref().filter(|u| u.as_str() != "http" && !u.bytes().all(|b| b.is_ascii_digit())).and_then(|u| cfg.serve.tenants_by_uid.get(u))).flatten().cloned().collect();
+        let tenants: Vec<String> = cfg
+            .serve
+            .tenants_by_uid
+            .get(&uid.to_string())
+            .into_iter()
+            .chain(who.user.as_ref().filter(|u| u.as_str() != "http" && !u.bytes().all(|b| b.is_ascii_digit())).and_then(|u| cfg.serve.tenants_by_uid.get(u)))
+            .flatten()
+            .cloned()
+            .collect();
         Box::new(EngineDecider { engine, svc, who, tenants })
     } else {
         let sock = socket.or_else(|| cfg.serve.socket.clone()).unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET));
@@ -415,10 +424,13 @@ async fn sbatch(cfg: &Config, rest: Vec<String>) -> Result<(), Fail> {
     }
     match o.exit_code {
         0 => Ok(()),
-        c => Err(Fail { code: c.clamp(1, 255) as u8, msg: match o.sbatch_exit {
-            Some(e) => format!("sbatch exited with {e}"),
-            None => format!("job ended {}", o.final_state.unwrap_or_else(|| "unsuccessfully".into())),
-        } }),
+        c => Err(Fail {
+            code: c.clamp(1, 255) as u8,
+            msg: match o.sbatch_exit {
+                Some(e) => format!("sbatch exited with {e}"),
+                None => format!("job ended {}", o.final_state.unwrap_or_else(|| "unsuccessfully".into())),
+            },
+        }),
     }
 }
 
@@ -438,12 +450,15 @@ pub async fn import(cfg: &Config, args: Vec<String>, out: Format) -> Result<(), 
         None => {
             let scontrol = cfg.slurm.scontrol.clone().unwrap_or_else(|| "scontrol".into());
             match tokio::process::Command::new(scontrol).args(["show", "config"]).output().await {
-                Ok(o) if o.status.success() => rightsizer_slurm::inventory::parse_show_config(&String::from_utf8_lossy(&o.stdout)).job_acct_gather_frequency.unwrap_or(30),
+                Ok(o) if o.status.success() => {
+                    rightsizer_slurm::inventory::parse_show_config(&String::from_utf8_lossy(&o.stdout)).job_acct_gather_frequency.unwrap_or(30)
+                }
                 _ => 30,
             }
         }
     };
-    let mut src = SacctSource::new(ImportConfig { cluster: cluster.clone(), resolution_s: resolution as f32, resolver: None, accelerators: settings.accelerators() });
+    let mut src =
+        SacctSource::new(ImportConfig { cluster: cluster.clone(), resolution_s: resolution as f32, resolver: None, accelerators: settings.accelerators() });
     if let Some(p) = opt(&args, "--sacct").map(PathBuf::from).or_else(|| cfg.slurm.sacct.clone()) {
         src.sacct = p;
     }
@@ -482,7 +497,10 @@ pub async fn import(cfg: &Config, args: Vec<String>, out: Format) -> Result<(), 
         let ladder = r.invocation_id == ladder_invocation(&id) || r.invocation_id.starts_with(&format!("{}_", ladder_invocation(&id)));
         let ok = match got {
             Some((m, c)) if ladder => c.is_none() || want.1.is_none() || c == want.1 || m.is_none() || m >= want.0,
-            Some((m, c)) => (m.is_none() || want.0.is_none() || m.map(|x| x.0.div_ceil(1 << 20)) == want.0.map(|x| x.0.div_ceil(1 << 20))) && (c.is_none() || want.1.is_none() || c == want.1),
+            Some((m, c)) => {
+                (m.is_none() || want.0.is_none() || m.map(|x| x.0.div_ceil(1 << 20)) == want.0.map(|x| x.0.div_ceil(1 << 20)))
+                    && (c.is_none() || want.1.is_none() || c == want.1)
+            }
             None => true,
         };
         if !ok && d.mode == rightsizer_core::Mode::Enforce {

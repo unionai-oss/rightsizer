@@ -27,8 +27,8 @@ use rightsizer_core::grid::Grid;
 use rightsizer_core::{Estimate, EstimateKind, Provenance, RunRecord, WorkloadContext};
 
 use crate::common::{
-    Bump, MIB, Resource, censored_max, cpu_mean_obs, cpu_peak_obs, duration_estimate, durations, gpu_obs, lognormal_cells, memory_demand_obs, staged_now,
-    prefer_same_digest, t_peak_median,
+    Bump, MIB, Resource, censored_max, cpu_mean_obs, cpu_peak_obs, duration_estimate, durations, gpu_obs, lognormal_cells, memory_demand_obs,
+    prefer_same_digest, staged_now, t_peak_median,
 };
 use crate::{EstimateAxis, EstimateError, Estimator, EstimatorInfo, Needs};
 
@@ -98,13 +98,7 @@ impl HistoryPeak {
                 id: Self::ID.into(),
                 version: Self::VERSION.into(),
                 grids: vec![grid.id.clone()],
-                axes: vec![
-                    EstimateAxis::Memory,
-                    EstimateAxis::CpuMean,
-                    EstimateAxis::CpuPeak,
-                    EstimateAxis::GpuMemory,
-                    EstimateAxis::Duration,
-                ],
+                axes: vec![EstimateAxis::Memory, EstimateAxis::CpuMean, EstimateAxis::CpuPeak, EstimateAxis::GpuMemory, EstimateAxis::Duration],
                 kind: EstimateKind::Demand,
                 needs: Needs { code: false, history: true, input_bytes: false },
                 features: String::new(),
@@ -209,8 +203,7 @@ mod tests {
     #[tokio::test]
     async fn oom_bump_max_of_ratio_and_additive() {
         // Small OOM: +100Mi wins over ×1.2.
-        let small =
-            record("s", RunStatus::OomKilled, Some(Measurement { value: 300.0 * MIB, censor: Censor::AtLeast, resolution_s: None }), None);
+        let small = record("s", RunStatus::OomKilled, Some(Measurement { value: 300.0 * MIB, censor: Censor::AtLeast, resolution_s: None }), None);
         let hp = HistoryPeak::new(HistoryPeakParams { margin: 1.0, ..Default::default() });
         let e = hp.estimate(&ctx_with(vec![], vec![small])).await.unwrap();
         let m = median_of(e.memory.as_ref().unwrap(), GridAxis::Memory);

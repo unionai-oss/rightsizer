@@ -34,8 +34,7 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{Mutex, Semaphore, oneshot};
 
 use crate::protocol::{
-    ExtractParams, InitializeParams, InitializeResult, Request, Response, RenderParams, StateParams, UnitSpec, ValidateParams, ValidateResult,
-    method,
+    ExtractParams, InitializeParams, InitializeResult, RenderParams, Request, Response, StateParams, UnitSpec, ValidateParams, ValidateResult, method,
 };
 use crate::rpc::{self, Incoming, Line};
 use crate::{Adapter, AdapterEnv, Extracted, Native, Patch, PlatformRef, PlatformState, PluginError, Rejection, ResourceSpec, Tenant, Unit, UnitId};
@@ -62,7 +61,15 @@ pub struct PluginSpec {
 impl PluginSpec {
     /// A spec with default deadlines (2 s per request, 5 s handshake).
     pub fn new(kind: impl Into<String>, path: impl Into<PathBuf>) -> Self {
-        PluginSpec { kind: kind.into(), path: path.into(), args: vec![], env: vec![], sha256: None, deadline: Duration::from_secs(2), handshake_deadline: Duration::from_secs(5) }
+        PluginSpec {
+            kind: kind.into(),
+            path: path.into(),
+            args: vec![],
+            env: vec![],
+            sha256: None,
+            deadline: Duration::from_secs(2),
+            handshake_deadline: Duration::from_secs(5),
+        }
     }
 }
 
@@ -372,7 +379,14 @@ impl PluginClient {
             alive,
             exit_note,
             sem: Arc::new(Semaphore::new(1)),
-            info: InitializeResult { protocol: String::new(), kind: String::new(), version: String::new(), methods: vec![], native_media_types: vec![], concurrency: None },
+            info: InitializeResult {
+                protocol: String::new(),
+                kind: String::new(),
+                version: String::new(),
+                methods: vec![],
+                native_media_types: vec![],
+                concurrency: None,
+            },
             started: Instant::now(),
             timeouts: AtomicU32::new(0),
         };
@@ -444,7 +458,8 @@ impl PluginClient {
             Err(_) => {
                 conn.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
                 // `$/cancel`, best effort, then free the pipe slot.
-                let cancel = Request { jsonrpc: crate::protocol::JSONRPC.into(), id: None, method: method::CANCEL.into(), params: serde_json::json!({"id": id}) };
+                let cancel =
+                    Request { jsonrpc: crate::protocol::JSONRPC.into(), id: None, method: method::CANCEL.into(), params: serde_json::json!({"id": id}) };
                 if let Ok(mut w) = conn.stdin.try_lock() {
                     let _ = tokio::time::timeout(Duration::from_millis(50), rpc::write_msg(&mut *w, &cancel)).await;
                 }
@@ -454,7 +469,12 @@ impl PluginClient {
         };
         drop(permit);
         match (resp.result, resp.error) {
-            (_, Some(e)) => Err(CallError::Rpc { kind: kind.clone(), message: e.message, code: e.data.as_ref().map(|d| d.code), retryable: e.data.is_some_and(|d| d.retryable) }),
+            (_, Some(e)) => Err(CallError::Rpc {
+                kind: kind.clone(),
+                message: e.message,
+                code: e.data.as_ref().map(|d| d.code),
+                retryable: e.data.is_some_and(|d| d.retryable),
+            }),
             (Some(v), None) => Ok(v),
             (None, None) => Ok(Value::Null),
         }
@@ -582,7 +602,11 @@ impl Adapter for PluginAdapter {
     }
 
     async fn render(&self, native: &Native, decisions: &[(UnitId, ResourceSpec)]) -> crate::Result<Patch> {
-        let p = RenderParams { native: native.clone(), decisions: decisions.iter().map(|(u, s)| UnitSpec { unit: u.clone(), spec: s.clone() }).collect(), deadline_ms: None };
+        let p = RenderParams {
+            native: native.clone(),
+            decisions: decisions.iter().map(|(u, s)| UnitSpec { unit: u.clone(), spec: s.clone() }).collect(),
+            deadline_ms: None,
+        };
         Ok(self.client.call_typed(method::RENDER, &p, None).await?)
     }
 

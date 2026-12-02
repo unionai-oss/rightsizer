@@ -78,10 +78,10 @@ pub(crate) fn schema_columns(buf: &[u8]) -> Option<Vec<(String, Kind)>> {
 /// Kind of an Arrow `Type` union tag.
 fn arrow_kind(tag: u8) -> Kind {
     match tag {
-        2 | 3 | 7 => Kind::Numeric,                      // Int, FloatingPoint, Decimal
-        4 | 5 | 15 | 19 | 20 | 23 | 24 => Kind::String, // Binary, Utf8, FixedSizeBinary, Large*, *View
+        2 | 3 | 7 => Kind::Numeric,                            // Int, FloatingPoint, Decimal
+        4 | 5 | 15 | 19 | 20 | 23 | 24 => Kind::String,        // Binary, Utf8, FixedSizeBinary, Large*, *View
         12 | 13 | 14 | 16 | 17 | 21 | 25 | 26 => Kind::Nested, // List, Struct, Union, FixedSizeList, Map, LargeList, ListView, LargeListView
-        _ => Kind::Other,                                // Null, Bool, Date, Time, Timestamp, Interval, Duration, RunEndEncoded
+        _ => Kind::Other,                                      // Null, Bool, Date, Time, Timestamp, Interval, Duration, RunEndEncoded
     }
 }
 

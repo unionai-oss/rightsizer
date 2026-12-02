@@ -45,7 +45,8 @@ pub fn restored(adapter: &K8sAdapter, object: &Value) -> Result<(Value, crate::r
 
 /// Restore a live object: `api_version`/`kind`/`name` in `ns`.
 pub async fn restore_live(client: &Client, adapter: &K8sAdapter, api_version: &str, kind: &str, ns: &str, name: &str) -> Result<Value, String> {
-    let obj = get_json(client, api_version, kind, Some(ns), name).await.map_err(|e| e.to_string())?.ok_or_else(|| format!("{kind}/{name} not found in {ns}"))?;
+    let obj =
+        get_json(client, api_version, kind, Some(ns), name).await.map_err(|e| e.to_string())?.ok_or_else(|| format!("{kind}/{name} not found in {ns}"))?;
     let (new, r) = restored(adapter, &obj)?;
     if r.ops.is_empty() {
         return Ok(new);
@@ -56,7 +57,9 @@ pub async fn restore_live(client: &Client, adapter: &K8sAdapter, api_version: &s
         Ok(o) => Ok(super::to_json(&o, api_version, kind)),
         Err(kube::Error::Api(e)) if kind == "Job" && e.code == 422 => {
             let m: String = e.message.chars().take(160).collect();
-            Err(format!("{kind}/{name}: an unsuspended Job's pod template is immutable, the apiserver refused the change ({m}…): restore the manifest (`rsz k8s restore -f`) and recreate the Job"))
+            Err(format!(
+                "{kind}/{name}: an unsuspended Job's pod template is immutable, the apiserver refused the change ({m}…): restore the manifest (`rsz k8s restore -f`) and recreate the Job"
+            ))
         }
         Err(e) => Err(format!("{kind}/{name}: {e}")),
     }
@@ -153,7 +156,16 @@ fn ts(v: Option<&Value>) -> Option<DateTime<Utc>> {
 
 /// Create the sized Job, watch it, and climb the ladder on OOM.
 #[allow(clippy::too_many_arguments)]
-pub async fn apply_watch(client: &Client, engine: &Engine, adapter: &K8sAdapter, env: &AdapterEnv, job: &Value, units: &[Unit], tenant: &rightsizer_core::Tenant, o: &WatchOptions) -> Result<WatchReport, String> {
+pub async fn apply_watch(
+    client: &Client,
+    engine: &Engine,
+    adapter: &K8sAdapter,
+    env: &AdapterEnv,
+    job: &Value,
+    units: &[Unit],
+    tenant: &rightsizer_core::Tenant,
+    o: &WatchOptions,
+) -> Result<WatchReport, String> {
     let state = adapter.state(tenant, env).await.unwrap_or_default();
     let base = job.pointer("/metadata/name").and_then(Value::as_str).ok_or("the Job needs metadata.name")?.to_string();
     let invocation = Ulid::generate().to_string();
@@ -169,14 +181,23 @@ pub async fn apply_watch(client: &Client, engine: &Engine, adapter: &K8sAdapter,
         for u in units {
             let key = u.workload_key("k8s", tenant).map_err(|e| e.to_string())?;
             let req = DecideRequest {
-                context: ContextInput::Seed { key, unit: u.id.clone(), group: u.group.clone(), seed: u.seed.clone(), prior: u.prior.clone(), platform: adapter.reference(u) },
+                context: ContextInput::Seed {
+                    key,
+                    unit: u.id.clone(),
+                    group: u.group.clone(),
+                    seed: u.seed.clone(),
+                    prior: u.prior.clone(),
+                    platform: adapter.reference(u),
+                },
                 constraints: u.constraints.clone(),
                 state: state.clone(),
                 policy: policy.clone(),
                 budget_ms: Some(5000),
                 dry_run: false,
             };
-            let d = engine.attempt_decide(req, AttemptContext { v: rightsizer_core::WIRE_VERSION, invocation_id: invocation.clone(), attempt, max_attempts: Some(3) }).await;
+            let d = engine
+                .attempt_decide(req, AttemptContext { v: rightsizer_core::WIRE_VERSION, invocation_id: invocation.clone(), attempt, max_attempts: Some(3) })
+                .await;
             ds.push((u.clone(), d));
         }
         if attempt == 1 {
@@ -198,7 +219,17 @@ pub async fn apply_watch(client: &Client, engine: &Engine, adapter: &K8sAdapter,
         obj.pointer_mut("/metadata").and_then(Value::as_object_mut).map(|m| m.entry("namespace").or_insert(json!(o.namespace)));
         let native = Native::Object { value: obj.clone() };
         let rendered = adapter
-            .render_with(&native, &RenderRequest { mode: Mode::Enforce, decision_id: ds.first().map(|(_, d)| d.id.to_string()), units: renders.clone(), annotate: true, output: Output::JsonPatch, namespace: Some(o.namespace.clone()) })
+            .render_with(
+                &native,
+                &RenderRequest {
+                    mode: Mode::Enforce,
+                    decision_id: ds.first().map(|(_, d)| d.id.to_string()),
+                    units: renders.clone(),
+                    annotate: true,
+                    output: Output::JsonPatch,
+                    namespace: Some(o.namespace.clone()),
+                },
+            )
             .map_err(|e| e.to_string())?;
         let mut sized = match &rendered.patch {
             Patch::JsonPatch { ops } => match adapter.validate_at(&native, &rendered.patch, env, Utc::now()) {
@@ -241,7 +272,9 @@ pub async fn apply_watch(client: &Client, engine: &Engine, adapter: &K8sAdapter,
             let key = u.workload_key("k8s", tenant).map_err(|e| e.to_string())?;
             let cname = u.id.0.rsplit('[').next().unwrap_or("").trim_end_matches(']').to_string();
             let cs = pod.as_ref().and_then(|p| {
-                p.pointer("/status/containerStatuses").and_then(Value::as_array).and_then(|l| l.iter().find(|c| c.get("name").and_then(Value::as_str) == Some(cname.as_str())).cloned())
+                p.pointer("/status/containerStatuses")
+                    .and_then(Value::as_array)
+                    .and_then(|l| l.iter().find(|c| c.get("name").and_then(Value::as_str) == Some(cname.as_str())).cloned())
             });
             let term = cs.as_ref().and_then(|c| c.pointer("/state/terminated").or(c.pointer("/lastState/terminated")).cloned());
             let started = ts(term.as_ref().and_then(|t| t.get("startedAt"))).unwrap_or_else(Utc::now);
@@ -261,7 +294,9 @@ pub async fn apply_watch(client: &Client, engine: &Engine, adapter: &K8sAdapter,
                 origin_prior: Some(u.prior.spec.requests.clone()),
                 status,
                 status_confidence: Confidence::Observed,
-                memory_peak: (status == RunStatus::OomKilled).then(|| limit.map(|l| Measurement { value: l.0 as f64, censor: Censor::AtLeast, resolution_s: None })).flatten(),
+                memory_peak: (status == RunStatus::OomKilled)
+                    .then(|| limit.map(|l| Measurement { value: l.0 as f64, censor: Censor::AtLeast, resolution_s: None }))
+                    .flatten(),
                 cpu_mean: None,
                 cpu_peak_window: None,
                 cpu_throttled_frac: None,
@@ -270,7 +305,7 @@ pub async fn apply_watch(client: &Client, engine: &Engine, adapter: &K8sAdapter,
                 t_peak_frac: None,
                 duration_s: Some(((finished - started).num_milliseconds().max(0) as f64) / 1000.0),
                 staged_bytes: None,
-            source: OutcomeSource::Watcher,
+                source: OutcomeSource::Watcher,
                 trust: Trust::Verified,
             };
             if let Err(e) = engine.outcome(rec).await {

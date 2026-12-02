@@ -39,7 +39,12 @@ fn keygen_and_rotation() {
         let o = run(&d, &["-o", "json", "slurm", "rotate-key", step, "--key", key.to_str().unwrap(), "--copy-to", copy.to_str().unwrap()]);
         assert!(o.status.success(), "{step}: {}", String::from_utf8_lossy(&o.stderr));
         let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
-        v["keys"].as_array().unwrap().iter().map(|k| (k["kid"].as_str().unwrap().to_string(), k["state"].as_str().unwrap().to_string())).collect::<std::collections::BTreeMap<_, _>>()
+        v["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| (k["kid"].as_str().unwrap().to_string(), k["state"].as_str().unwrap().to_string()))
+            .collect::<std::collections::BTreeMap<_, _>>()
     };
     let staged = states("stage");
     let old = staged.iter().find(|(_, s)| *s == "active").unwrap().0.clone();
@@ -59,7 +64,10 @@ fn install_and_disable() {
     let d = tmp();
     std::fs::write(d.join("rightsizer.toml"), "").unwrap();
     let (cf, js) = (d.join("etc/cli_filter.lua"), d.join("etc/job_submit.lua"));
-    let o = run(&d, &["slurm", "install", "--cluster", "c1", "--cli-filter", cf.to_str().unwrap(), "--job-submit", js.to_str().unwrap(), "--socket", "/run/r.sock"]);
+    let o = run(
+        &d,
+        &["slurm", "install", "--cluster", "c1", "--cli-filter", cf.to_str().unwrap(), "--job-submit", js.to_str().unwrap(), "--socket", "/run/r.sock"],
+    );
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let out = String::from_utf8_lossy(&o.stdout);
     assert!(out.contains("CliFilterPlugins=cli_filter/lua") && out.contains("JobSubmitPlugins=lua"), "{out}");
@@ -87,7 +95,8 @@ fn plugin_list_and_check() {
     // Server mode ignores PATH.
     let o = Command::new(rsz()).args(["plugin", "list", "--server"]).env("PATH", &path).env("RIGHTSIZER_CONFIG", d.join("rightsizer.toml")).output().unwrap();
     assert!(!String::from_utf8_lossy(&o.stdout).contains("nomad-demo"));
-    let o = Command::new(rsz()).args(["plugin", "check", "nomad-demo"]).env("PATH", &path).env("RIGHTSIZER_CONFIG", d.join("rightsizer.toml")).output().unwrap();
+    let o =
+        Command::new(rsz()).args(["plugin", "check", "nomad-demo"]).env("PATH", &path).env("RIGHTSIZER_CONFIG", d.join("rightsizer.toml")).output().unwrap();
     let out = String::from_utf8_lossy(&o.stdout);
     assert!(o.status.success() && out.contains("6/6 checks passed"), "{out}\n{}", String::from_utf8_lossy(&o.stderr));
     let _ = std::fs::remove_dir_all(d);

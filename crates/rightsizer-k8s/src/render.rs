@@ -15,9 +15,9 @@ use crate::edit::{self, Op, Path, Seg, join, pointer};
 use crate::extract::{self, DECISION_ID, RECOMMENDATION, Target, UnitLoc};
 use crate::objects::{self, Kind, Submission, Workload};
 use crate::path;
-use crate::segs;
 use crate::prior::{self, PRIOR_ANNOTATION, SigningKeys};
 use crate::resources::{self, bytes_value, cpu_value};
+use crate::segs;
 use crate::settings::K8sSettings;
 
 /// Label put on sized/annotated pods (and pod templates) at admission so the
@@ -142,7 +142,10 @@ fn param_text(v: &Value) -> Option<String> {
 fn param_eq(param: &str, a: &str, b: &str) -> bool {
     match param {
         "num-cpus" => a.parse::<f64>().ok() == b.parse::<f64>().ok(),
-        _ => a.parse::<u64>().ok().zip(b.parse::<u64>().ok()).is_some_and(|(x, y)| x == y) || resources::bytes_of(&Value::String(a.into())).ok() == resources::bytes_of(&Value::String(b.into())).ok(),
+        _ => {
+            a.parse::<u64>().ok().zip(b.parse::<u64>().ok()).is_some_and(|(x, y)| x == y)
+                || resources::bytes_of(&Value::String(a.into())).ok() == resources::bytes_of(&Value::String(b.into())).ok()
+        }
     }
 }
 
@@ -179,7 +182,15 @@ fn q_eq_mem(a: Option<Bytes>, b: Option<Bytes>) -> bool {
 }
 
 /// Ops for one unit; returns (ops, applied spec).
-fn unit_ops(v: &Value, w: &Workload, loc: &UnitLoc, d: &UnitRender, cx: &RenderCtx<'_>, held: &mut Vec<(UnitId, Axis, String)>, ray_orig: &mut BTreeMap<String, Option<String>>) -> Result<(Vec<Op>, ResourceSpec)> {
+fn unit_ops(
+    v: &Value,
+    w: &Workload,
+    loc: &UnitLoc,
+    d: &UnitRender,
+    cx: &RenderCtx<'_>,
+    held: &mut Vec<(UnitId, Axis, String)>,
+    ray_orig: &mut BTreeMap<String, Option<String>>,
+) -> Result<(Vec<Op>, ResourceSpec)> {
     let declared = extract::declared_spec(v, w, loc, cx.accel).map_err(PluginError::InvalidNative)?;
     let site_spec = loc.site.and_then(|i| v.pointer(&pointer(&w.sites[i].spec_path)));
     let qos = site_spec.map(resources::pod_qos).unwrap_or(rightsizer_core::QosClass::Burstable);
@@ -201,13 +212,15 @@ fn unit_ops(v: &Value, w: &Workload, loc: &UnitLoc, d: &UnitRender, cx: &RenderC
                 Some("unknown-gpu prior".to_string())
             } else {
                 match (site_spec, loc.site) {
-                    (Some(spec), Some(si)) => match crate::gpu::type_change_ops(spec, &w.sites[si].spec_path, &cx.settings.gpu_product_label, dg.accel, cx.accel) {
-                        Ok(more) => {
-                            ops.extend(more);
-                            None
+                    (Some(spec), Some(si)) => {
+                        match crate::gpu::type_change_ops(spec, &w.sites[si].spec_path, &cx.settings.gpu_product_label, dg.accel, cx.accel) {
+                            Ok(more) => {
+                                ops.extend(more);
+                                None
+                            }
+                            Err(e) => Some(format!("GPU type held: {e:?}")),
                         }
-                        Err(e) => Some(format!("GPU type held: {e:?}")),
-                    },
+                    }
                     _ => Some("no pod spec".to_string()),
                 }
             };
@@ -437,7 +450,8 @@ pub fn apply_patch(sub: &Submission, patch: &Patch) -> Result<Vec<Value>> {
                 return Err(PluginError::InvalidPatch("a JSON patch applies to one object".into()));
             }
             let mut doc = sub.objects[0].value.clone();
-            let p: json_patch::Patch = serde_json::from_value(serde_json::to_value(ops).map_err(|e| PluginError::Internal(e.to_string()))?).map_err(|e| PluginError::InvalidPatch(e.to_string()))?;
+            let p: json_patch::Patch = serde_json::from_value(serde_json::to_value(ops).map_err(|e| PluginError::Internal(e.to_string()))?)
+                .map_err(|e| PluginError::InvalidPatch(e.to_string()))?;
             json_patch::patch(&mut doc, &p).map_err(|e| PluginError::InvalidPatch(e.to_string()))?;
             Ok(vec![doc])
         }

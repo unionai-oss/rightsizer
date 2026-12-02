@@ -77,11 +77,8 @@ impl Metrics {
         )
         .expect("valid metric");
         r.register(Box::new(latency.clone())).expect("unique metric");
-        let saved = prometheus::CounterVec::new(
-            Opts::new("rightsizer_saved_resource_hours_total", "Resource-hours saved by enforced decisions."),
-            &["axis"],
-        )
-        .expect("valid metric");
+        let saved = prometheus::CounterVec::new(Opts::new("rightsizer_saved_resource_hours_total", "Resource-hours saved by enforced decisions."), &["axis"])
+            .expect("valid metric");
         r.register(Box::new(saved.clone())).expect("unique metric");
         let lag = Gauge::new("rightsizer_store_compaction_lag_seconds", "Seconds since the last compaction.").expect("valid metric");
         r.register(Box::new(lag.clone())).expect("unique metric");

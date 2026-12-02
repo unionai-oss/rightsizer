@@ -52,9 +52,8 @@ use ulid::Ulid;
 
 use crate::snapshot::{SnapshotRow, read_snapshot, write_snapshot};
 use crate::{
-    ATTEMPT_TTL, Backend, CompactOptions, CompactReport, CompactionLease, CompactionStatus, DecisionFilter, HistoryStore,
-    PutOutcome, Role, StoreError, StoreInfo, StoreStats, attempt_expired, decode_value, decode_versioned, dedup_key,
-    layout, merge_runs, ulid_time,
+    ATTEMPT_TTL, Backend, CompactOptions, CompactReport, CompactionLease, CompactionStatus, DecisionFilter, HistoryStore, PutOutcome, Role, StoreError,
+    StoreInfo, StoreStats, attempt_expired, decode_value, decode_versioned, dedup_key, layout, merge_runs, ulid_time,
 };
 
 /// Records the write-time duplicate check looks at (`check_duplicates_on_write`).
@@ -300,10 +299,7 @@ impl ObjectHistoryStore {
         let mut delay = Duration::from_millis(2);
         let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
         loop {
-            let r = self
-                .store
-                .put_opts(&lock_path, PutPayload::from(holder.clone()), PutOptions { mode: PutMode::Create, ..Default::default() })
-                .await;
+            let r = self.store.put_opts(&lock_path, PutPayload::from(holder.clone()), PutOptions { mode: PutMode::Create, ..Default::default() }).await;
             match r {
                 Ok(_) => break,
                 Err(object_store::Error::AlreadyExists { .. }) => {
@@ -531,11 +527,8 @@ impl ObjectHistoryStore {
         let window = limit.saturating_add(limit / 4);
         let skip = shards.len().saturating_sub(window);
         let paths: Vec<String> = shards.into_iter().skip(skip).map(|(_, p)| p).collect();
-        let got: Vec<(String, RunRecord)> = if paths.is_empty() {
-            Vec::new()
-        } else {
-            self.get_many_with(paths, HISTORY_READ_CONCURRENCY.max(self.opts.concurrency)).await?
-        };
+        let got: Vec<(String, RunRecord)> =
+            if paths.is_empty() { Vec::new() } else { self.get_many_with(paths, HISTORY_READ_CONCURRENCY.max(self.opts.concurrency)).await? };
         records.extend(got.into_iter().map(|(_, r)| r).filter(|r| &r.key == key));
         Ok((merge_runs(records, limit), Some(marker)))
     }
@@ -615,10 +608,7 @@ impl ObjectHistoryStore {
         if cur.expires_at <= now {
             return Err(StoreError::Conflict(format!("compaction lease expired at {}", cur.expires_at)));
         }
-        let lease = CompactionLease {
-            expires_at: now + chrono::Duration::from_std(self.opts.lease_ttl).unwrap_or_else(|_| chrono::Duration::hours(1)),
-            ..cur
-        };
+        let lease = CompactionLease { expires_at: now + chrono::Duration::from_std(self.opts.lease_ttl).unwrap_or_else(|_| chrono::Duration::hours(1)), ..cur };
         let data = serde_json::to_vec(&lease).map_err(|e| StoreError::Other(e.to_string()))?;
         self.put(&path, data, Mode::Update(ver)).await.map_err(|e| match e {
             StoreError::Conflict(m) => StoreError::Conflict(format!("compaction lease lost: {m}")),
@@ -793,11 +783,8 @@ impl ObjectHistoryStore {
             .collect();
         let (decoded, unsupported_decisions) = self.get_many_detailed::<Decision>(to_snapshot, self.opts.concurrency).await?;
         // Never delete what this build cannot read (and so cannot snapshot).
-        let delete_decisions: Vec<String> = decision_paths
-            .iter()
-            .filter(|(id, p)| ulid_time(*id) < decision_cut && !unsupported_decisions.contains(p))
-            .map(|(_, p)| p.clone())
-            .collect();
+        let delete_decisions: Vec<String> =
+            decision_paths.iter().filter(|(id, p)| ulid_time(*id) < decision_cut && !unsupported_decisions.contains(p)).map(|(_, p)| p.clone()).collect();
         let mut dwm = prev_dwm;
         for (_, d) in decoded {
             if ulid_time(d.id) < grace_cut {
@@ -842,7 +829,13 @@ impl ObjectHistoryStore {
         let old_snaps: Vec<String> = snaps
             .into_iter()
             .map(|m| m.location.to_string())
-            .filter(|p| p.rsplit('/').next().and_then(|f| f.strip_suffix(".parquet")).and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).is_some_and(|d| d < age_day))
+            .filter(|p| {
+                p.rsplit('/')
+                    .next()
+                    .and_then(|f| f.strip_suffix(".parquet"))
+                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                    .is_some_and(|d| d < age_day)
+            })
             .collect();
         status.snapshots_deleted = old_snaps.len() as u64;
         if !opts.dry_run {
@@ -925,8 +918,7 @@ impl ObjectHistoryStore {
 
     async fn read_reset(&self, path: &str) -> Result<Vec<Reset>, StoreError> {
         let Some((b, _)) = self.get(path).await? else { return Ok(Vec::new()) };
-        let value: serde_json::Value =
-            serde_json::from_slice(&b).map_err(|e| StoreError::Corrupt { path: path.to_string(), message: e.to_string() })?;
+        let value: serde_json::Value = serde_json::from_slice(&b).map_err(|e| StoreError::Corrupt { path: path.to_string(), message: e.to_string() })?;
         // One reset object, or (hand-written) an array of them.
         let items = match value {
             serde_json::Value::Array(a) => a,
@@ -1009,7 +1001,8 @@ impl HistoryStore for ObjectHistoryStore {
     /// TTL, as with the pointer watermark (SPEC §8.1).
     async fn runs_changed_since(&self, key: &WorkloadKey, marker: &str) -> Result<bool, StoreError> {
         let dir = self.rel(&run_dir_rel(key));
-        let after = if marker.is_empty() { None } else { Some(Ulid::from_string(marker).map_err(|e| StoreError::Other(format!("run marker {marker:?}: {e}")))?) };
+        let after =
+            if marker.is_empty() { None } else { Some(Ulid::from_string(marker).map_err(|e| StoreError::Other(format!("run marker {marker:?}: {e}")))?) };
         let offset = after.map(|w| format!("{dir}{w}.json"));
         let p = Path::from(dir.trim_end_matches('/'));
         let mut stream = match &offset {
@@ -1087,12 +1080,7 @@ impl HistoryStore for ObjectHistoryStore {
         let listed = futures::future::try_join_all(trip_dirs.iter().map(|d| self.list(d, None))).await?;
         let mut paths: Vec<String> = Vec::new();
         for (trip_dir, metas) in trip_dirs.iter().zip(listed) {
-            paths.extend(
-                metas
-                    .into_iter()
-                    .map(|m| m.location.to_string())
-                    .filter(|p| p.ends_with(".json") && !p[trip_dir.len()..].contains('/')),
-            );
+            paths.extend(metas.into_iter().map(|m| m.location.to_string()).filter(|p| p.ends_with(".json") && !p[trip_dir.len()..].contains('/')));
         }
         for (_, t) in self.get_many::<Trip>(paths).await? {
             if &t.scope == scope && !trips.iter().any(|x| x.id == t.id) {
@@ -1321,9 +1309,7 @@ fn shard_ulid(path: &str) -> Option<Ulid> {
 
 fn map_err(path: &str, e: object_store::Error) -> StoreError {
     match e {
-        object_store::Error::PermissionDenied { .. } | object_store::Error::Unauthenticated { .. } => {
-            StoreError::PermissionDenied(format!("{path}: {e}"))
-        }
+        object_store::Error::PermissionDenied { .. } | object_store::Error::Unauthenticated { .. } => StoreError::PermissionDenied(format!("{path}: {e}")),
         object_store::Error::AlreadyExists { .. } | object_store::Error::Precondition { .. } => StoreError::Conflict(format!("{path}: {e}")),
         object_store::Error::InvalidPath { .. } => StoreError::Config(format!("{path}: {e}")),
         e => StoreError::Unreachable(format!("{path}: {e}")),

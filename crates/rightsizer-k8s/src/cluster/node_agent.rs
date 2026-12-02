@@ -194,7 +194,10 @@ impl AgentState {
         for p in pods {
             let uid = p.metadata.uid.clone().unwrap_or_default();
             let st = p.status.as_ref();
-            let all = st.map(|s| s.container_statuses.clone().unwrap_or_default().into_iter().chain(s.init_container_statuses.clone().unwrap_or_default())).into_iter().flatten();
+            let all = st
+                .map(|s| s.container_statuses.clone().unwrap_or_default().into_iter().chain(s.init_container_statuses.clone().unwrap_or_default()))
+                .into_iter()
+                .flatten();
             for cs in all {
                 let Some(cid) = cs.container_id.as_ref().map(|c| c.rsplit("://").next().unwrap_or(c).to_string()) else { continue };
                 let Some(started) = cs.state.as_ref().and_then(|s| s.running.as_ref()) else { continue };
@@ -228,7 +231,10 @@ impl AgentState {
         {
             return Some(tr.sample.clone());
         }
-        t.values().filter(|tr| tr.sample.pod_uid == pod_uid && tr.sample.container == container).max_by_key(|tr| tr.sample.first_seen).map(|tr| tr.sample.clone())
+        t.values()
+            .filter(|tr| tr.sample.pod_uid == pod_uid && tr.sample.container == container)
+            .max_by_key(|tr| tr.sample.first_seen)
+            .map(|tr| tr.sample.clone())
     }
 
     /// All samples.
@@ -327,7 +333,9 @@ pub async fn run(client: Client, opts: AgentOptions) -> std::io::Result<()> {
             let mut stream = kube::runtime::watcher(api, cfg).boxed();
             while let Some(ev) = stream.next().await {
                 match ev {
-                    Ok(kube::runtime::watcher::Event::Apply(p)) | Ok(kube::runtime::watcher::Event::InitApply(p)) => st.track(std::slice::from_ref(&p), o.interval),
+                    Ok(kube::runtime::watcher::Event::Apply(p)) | Ok(kube::runtime::watcher::Event::InitApply(p)) => {
+                        st.track(std::slice::from_ref(&p), o.interval)
+                    }
                     Ok(_) => {}
                     Err(e) => {
                         tracing::warn!(error = %e, "node agent: pod watch error");
@@ -383,7 +391,14 @@ mod tests {
                 exited_at: None,
             },
         );
-        let o = AgentOptions { node: "n".into(), cgroup_root: root.clone(), interval: Duration::from_secs(1), retain: Duration::from_secs(60), listen: "127.0.0.1:0".parse().unwrap(), token: None };
+        let o = AgentOptions {
+            node: "n".into(),
+            cgroup_root: root.clone(),
+            interval: Duration::from_secs(1),
+            retain: Duration::from_secs(60),
+            listen: "127.0.0.1:0".parse().unwrap(),
+            token: None,
+        };
         st.poll(&o);
         let s = st.get("u", "main", None).unwrap();
         assert_eq!(s.memory_peak_bytes, 1048576);

@@ -258,11 +258,7 @@ pub fn normalize_tres(s: Option<&str>) -> String {
             (k.to_string(), r.to_string())
         } else {
             let name = e.split([':', '=']).next().unwrap_or("");
-            if matches!(name, "cpu" | "mem" | "node" | "billing" | "energy") {
-                (String::new(), e.clone())
-            } else {
-                ("gres".to_string(), e.clone())
-            }
+            if matches!(name, "cpu" | "mem" | "node" | "billing" | "energy") { (String::new(), e.clone()) } else { ("gres".to_string(), e.clone()) }
         };
         let (left, count) = if let Some((l, c)) = rest.rsplit_once('=') {
             (l.to_string(), c.to_string())
@@ -592,8 +588,8 @@ impl KeyRing {
     /// Write atomically (temp file in the same directory, mode 0600, rename).
     pub fn save(&self, path: &Path) -> Result<(), TokenError> {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
         use std::os::unix::fs::MetadataExt;
+        use std::os::unix::fs::OpenOptionsExt;
         self.check()?;
         let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let tmp = dir.join(format!(".{}.tmp-{}-{}", path.file_name().and_then(|n| n.to_str()).unwrap_or("key"), std::process::id(), Ulid::generate()));
@@ -628,7 +624,14 @@ impl KeyRing {
     /// sets canonicalize alike (and no real `job_desc` carries one).
     pub fn sign(&self, c: &TokenClaims) -> Result<String, TokenError> {
         let r = &c.resources;
-        let fields = [Some(c.account.as_str()), r.tres_per_node.as_deref(), r.tres_per_job.as_deref(), r.tres_per_task.as_deref(), r.tres_per_socket.as_deref(), r.mem_per_tres.as_deref()];
+        let fields = [
+            Some(c.account.as_str()),
+            r.tres_per_node.as_deref(),
+            r.tres_per_job.as_deref(),
+            r.tres_per_task.as_deref(),
+            r.tres_per_socket.as_deref(),
+            r.mem_per_tres.as_deref(),
+        ];
         if fields.iter().flatten().any(|f| f.chars().any(char::is_control)) {
             return Err(TokenError::Malformed("control character in a signed field"));
         }
@@ -702,9 +705,7 @@ mod tests {
     use super::*;
 
     fn ring() -> KeyRing {
-        KeyRing {
-            keys: vec![SigningKey { kid: "k1".into(), state: KeyState::Active, created: 1, secret: b"0123456789abcdef0123456789abcdef".to_vec() }],
-        }
+        KeyRing { keys: vec![SigningKey { kid: "k1".into(), state: KeyState::Active, created: 1, secret: b"0123456789abcdef0123456789abcdef".to_vec() }] }
     }
 
     fn claims() -> TokenClaims {
@@ -799,10 +800,7 @@ mod tests {
         let g = m(&[("gpus", "2"), ("mem-per-gpu", "10G")]);
         assert_eq!(normalize_tres(g.tres_per_job.as_deref()), normalize_tres(Some("gres/gpu:2")));
         assert_eq!(normalize_tres(g.mem_per_tres.as_deref()), normalize_tres(Some("gres/gpu:10240")));
-        assert_eq!(
-            normalize_tres(m(&[("gres", "gpu:a100:2")]).tres_per_node.as_deref()),
-            normalize_tres(Some("gres/gpu:a100:2"))
-        );
+        assert_eq!(normalize_tres(m(&[("gres", "gpu:a100:2")]).tres_per_node.as_deref()), normalize_tres(Some("gres/gpu:a100:2")));
         assert_eq!(normalize_tres(m(&[("gpus-per-node", "a100:2")]).tres_per_node.as_deref()), "gres/gpu:a100=2");
         assert_eq!(normalize_tres(m(&[("gpus-per-task", "1")]).tres_per_task.as_deref()), normalize_tres(Some("gres/gpu=1")));
         // cli_filter reports --gres already prefixed.
@@ -907,10 +905,7 @@ mod tests {
         assert!(matches!(r.verify(Some(&t), &i), Verification::User { reason: "expired", decision_id: Some(_) }));
         i.skew_s = 5;
         assert!(matches!(r.verify(Some(&t), &i), Verification::Verified { .. }));
-        assert_eq!(
-            Verification::User { decision_id: Some(c.decision_id), reason: "expired" }.admin_comment(),
-            "rightsizer:01JDZ7Q4W8M7C9B5V3N2X1Y0ZA:user"
-        );
+        assert_eq!(Verification::User { decision_id: Some(c.decision_id), reason: "expired" }.admin_comment(), "rightsizer:01JDZ7Q4W8M7C9B5V3N2X1Y0ZA:user");
     }
 
     #[test]

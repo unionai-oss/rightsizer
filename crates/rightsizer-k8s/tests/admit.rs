@@ -23,7 +23,8 @@ fn review(object: Value, ns: &str, dry_run: bool) -> Value {
 async fn admitter(mode: &str) -> Admitter {
     let engine = Engine::builder(Config::default()).build().await.unwrap();
     let mut namespaces = BTreeMap::new();
-    let labels: BTreeMap<String, String> = [("rightsizer.io/enabled", "true"), ("rightsizer.io/mode", mode)].into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    let labels: BTreeMap<String, String> =
+        [("rightsizer.io/enabled", "true"), ("rightsizer.io/mode", mode)].into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     namespaces.insert("ml".to_string(), labels);
     namespaces.insert("off-ns".to_string(), BTreeMap::new());
     let view = StaticView { base: ClusterInputs::default(), namespaces };
@@ -73,7 +74,8 @@ async fn enforce_on_a_non_durable_store_is_demoted_to_annotations() {
     let a = admitter("enforce").await;
     let out = a.admit(&review(common::value("job.yaml"), "ml", true), Instant::now()).await.unwrap();
     assert!(out.decisions.iter().all(|d| d.mode < rightsizer_core::Mode::Enforce));
-    assert!(out.patch.iter().all(|o| serde_json::to_value(o).unwrap()["path"].as_str().unwrap().contains("/annotations") || serde_json::to_value(o).unwrap()["path"].as_str().unwrap().contains("/labels")));
+    assert!(out.patch.iter().all(|o| serde_json::to_value(o).unwrap()["path"].as_str().unwrap().contains("/annotations")
+        || serde_json::to_value(o).unwrap()["path"].as_str().unwrap().contains("/labels")));
 }
 
 /// The watcher joins outcomes by decision ids read from annotations, which
@@ -113,7 +115,8 @@ async fn enforcing_admitter(base_inputs: rightsizer_k8s::view::ClusterInputs) ->
     .unwrap();
     let engine = Engine::builder(Config::default()).store(store).build().await.unwrap();
     let mut namespaces = BTreeMap::new();
-    let labels: BTreeMap<String, String> = [("rightsizer.io/enabled", "true"), ("rightsizer.io/mode", "enforce")].into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    let labels: BTreeMap<String, String> =
+        [("rightsizer.io/enabled", "true"), ("rightsizer.io/mode", "enforce")].into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     namespaces.insert("ml".to_string(), labels);
     let view = StaticView { base: base_inputs, namespaces };
     let base = serde_json::to_value(common::settings()).unwrap().as_object().cloned().unwrap();
@@ -129,7 +132,11 @@ async fn unchanged_enforced_units_get_no_resource_writes() {
                     "spec": {"limits": [{"type": "Container", "default": {"memory": "4Gi", "cpu": "2"}, "defaultRequest": {"memory": "1Gi", "cpu": "500m"}}]}});
     let a = enforcing_admitter(rightsizer_k8s::view::ClusterInputs { limit_ranges: vec![lr], ..Default::default() }).await;
     let out = a.admit(&review(common::value("job-no-resources.yaml"), "ml", true), Instant::now()).await.unwrap();
-    assert!(out.decisions.iter().any(|d| d.mode == rightsizer_core::Mode::Enforce), "{:?}", out.decisions.iter().map(|d| (d.mode, &d.source)).collect::<Vec<_>>());
+    assert!(
+        out.decisions.iter().any(|d| d.mode == rightsizer_core::Mode::Enforce),
+        "{:?}",
+        out.decisions.iter().map(|d| (d.mode, &d.source)).collect::<Vec<_>>()
+    );
     for o in &out.patch {
         let p = serde_json::to_value(o).unwrap()["path"].as_str().unwrap().to_string();
         assert!(!p.contains("/resources"), "resource write for an unchanged unit: {p} ({})", out.result);
@@ -160,10 +167,7 @@ async fn no_patch_that_would_push_annotations_over_the_apiserver_limit() {
 async fn webhook_accepts_large_admission_reviews() {
     use tower::ServiceExt as _;
     let a = Arc::new(admitter("recommend").await);
-    let app = rightsizer_k8s::webhook::router(rightsizer_k8s::webhook::AppState {
-        admitter: a,
-        ready: Arc::new(std::sync::atomic::AtomicBool::new(true)),
-    });
+    let app = rightsizer_k8s::webhook::router(rightsizer_k8s::webhook::AppState { admitter: a, ready: Arc::new(std::sync::atomic::AtomicBool::new(true)) });
     let mut obj = common::value("job.yaml");
     obj["metadata"]["annotations"]["big"] = json!("x".repeat(6 * 1024 * 1024));
     let mut r = review(obj, "ml", false);

@@ -191,7 +191,8 @@ pub fn summarize(decisions: &[Decision], mode: Mode, applied: bool) -> String {
             _ => {}
         }
         let what = if axes.is_empty() {
-            let held: Vec<String> = d.held.iter().map(|h| format!("{:?}", h.reason).to_lowercase()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+            let held: Vec<String> =
+                d.held.iter().map(|h| format!("{:?}", h.reason).to_lowercase()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
             if held.is_empty() { "keeps the request".to_string() } else { format!("keeps the request (held: {})", held.join(", ")) }
         } else {
             axes.join(", ")
@@ -237,7 +238,11 @@ pub async fn decide_native(
         return Ok(Composed { tenant: Some(ex.tenant.clone()), skipped: Some(s.clone()), ..Composed::unchanged(format!("{kind}: not sized ({r})")) });
     }
     if ex.units.is_empty() {
-        return Ok(Composed { tenant: Some(ex.tenant.clone()), skipped: Some(SkipReason::NoUnits), ..Composed::unchanged(format!("{kind}: no resource-bearing units")) });
+        return Ok(Composed {
+            tenant: Some(ex.tenant.clone()),
+            skipped: Some(SkipReason::NoUnits),
+            ..Composed::unchanged(format!("{kind}: no resource-bearing units"))
+        });
     }
 
     // 2. requests, grouped.
@@ -246,7 +251,13 @@ pub async fn decide_native(
     for (i, u) in ex.units.iter().enumerate() {
         let key = match u.workload_key(&kind, &ex.tenant) {
             Ok(k) => k,
-            Err(e) => return Ok(Composed { tenant: Some(ex.tenant.clone()), error: Some(e.to_string()), ..Composed::unchanged(format!("{kind}: not sized: bad key ({e})")) }),
+            Err(e) => {
+                return Ok(Composed {
+                    tenant: Some(ex.tenant.clone()),
+                    error: Some(e.to_string()),
+                    ..Composed::unchanged(format!("{kind}: not sized: bad key ({e})"))
+                });
+            }
         };
         let platform = target.reference(u, &env).await;
         let g = u.group.as_ref().map(|g| format!("g:{}", g.0)).unwrap_or_else(|| format!("u:{i}"));
@@ -306,7 +317,11 @@ pub async fn decide_native(
     let applied = !out.patch.is_none();
     out.summary = format!("{kind} {}", summarize(&decisions, mode, applied));
     if let Some(r) = &out.rejection {
-        out.summary.push_str(&format!("; patch rejected by validate ({}{}), kept the prior", r.reason, r.detail.as_deref().map(|d| format!(": {d}")).unwrap_or_default()));
+        out.summary.push_str(&format!(
+            "; patch rejected by validate ({}{}), kept the prior",
+            r.reason,
+            r.detail.as_deref().map(|d| format!(": {d}")).unwrap_or_default()
+        ));
     }
     if let Some(e) = &out.error {
         out.summary.push_str(&format!("; {e}, kept the prior"));

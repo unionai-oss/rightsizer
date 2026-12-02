@@ -66,7 +66,13 @@ impl Prom {
     }
 
     /// A range query: per series, its labels and `(t, value)` points.
-    pub async fn query_range(&self, q: &str, start: DateTime<Utc>, end: DateTime<Utc>, step_s: u64) -> Result<Vec<(BTreeMap<String, String>, Vec<(f64, f64)>)>, String> {
+    pub async fn query_range(
+        &self,
+        q: &str,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        step_s: u64,
+    ) -> Result<Vec<(BTreeMap<String, String>, Vec<(f64, f64)>)>, String> {
         let params = [
             ("query", q.to_string()),
             ("start", format!("{}", start.timestamp())),
@@ -129,7 +135,10 @@ pub async fn container_peaks(p: &Prom, ns: &str, pod: &str, container: &str, sta
     let mean = p.scalar(&format!("increase(container_cpu_usage_seconds_total{{{sel}}}[{life}s]) / {}", (end - start).num_seconds().max(1)), at).await?;
     let peak = p.scalar(&format!("max_over_time(rate(container_cpu_usage_seconds_total{{{sel}}}[{w}s])[{life}s:{scrape_s}s])"), at).await?;
     let thr = p
-        .scalar(&format!("increase(container_cpu_cfs_throttled_periods_total{{{sel}}}[{life}s]) / increase(container_cpu_cfs_periods_total{{{sel}}}[{life}s])"), at)
+        .scalar(
+            &format!("increase(container_cpu_cfs_throttled_periods_total{{{sel}}}[{life}s]) / increase(container_cpu_cfs_periods_total{{{sel}}}[{life}s])"),
+            at,
+        )
         .await
         .ok()
         .flatten();
@@ -237,14 +246,22 @@ pub async fn import(p: &Prom, o: &ImportOptions) -> Result<Vec<RunRecord>, Strin
     // kube-state-metrics: limits, requests, termination reasons, owners.
     let ksm = format!("namespace=\"{ns}\"");
     for (res, unit) in [("memory", "byte"), ("cpu", "core")] {
-        for (m, v) in p.query(&format!("max_over_time(kube_pod_container_resource_limits{{{ksm},resource=\"{res}\",unit=\"{unit}\"}}[{win}])"), at).await.unwrap_or_default() {
+        for (m, v) in p
+            .query(&format!("max_over_time(kube_pod_container_resource_limits{{{ksm},resource=\"{res}\",unit=\"{unit}\"}}[{win}])"), at)
+            .await
+            .unwrap_or_default()
+        {
             if res == "memory"
                 && let Some(r) = idx(&mut rows, &m)
             {
                 r.mem_limit = Some(v);
             }
         }
-        for (m, v) in p.query(&format!("max_over_time(kube_pod_container_resource_requests{{{ksm},resource=\"{res}\",unit=\"{unit}\"}}[{win}])"), at).await.unwrap_or_default() {
+        for (m, v) in p
+            .query(&format!("max_over_time(kube_pod_container_resource_requests{{{ksm},resource=\"{res}\",unit=\"{unit}\"}}[{win}])"), at)
+            .await
+            .unwrap_or_default()
+        {
             if let Some(r) = idx(&mut rows, &m) {
                 if res == "memory" {
                     r.req_mem = Some(v);
@@ -402,7 +419,11 @@ pub async fn import(p: &Prom, o: &ImportOptions) -> Result<Vec<RunRecord>, Strin
                 (Some(t), Some(p)) if p > 0.0 => Some((t / p) as f32),
                 _ => None,
             },
-            gpu_memory_peak: r.gpu_mem.map(|g| Measurement { value: g, censor: if r.gpu_shared { Censor::AtMost } else { Censor::Exact }, resolution_s: Some(res) }),
+            gpu_memory_peak: r.gpu_mem.map(|g| Measurement {
+                value: g,
+                censor: if r.gpu_shared { Censor::AtMost } else { Censor::Exact },
+                resolution_s: Some(res),
+            }),
             gpu_util_mean: None,
             t_peak_frac: None,
             duration_s: Some(life),

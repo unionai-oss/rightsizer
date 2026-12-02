@@ -70,11 +70,7 @@ pub struct Requests {
 impl Requests {
     /// Whether nothing is set.
     pub fn is_empty(&self) -> bool {
-        self.cpu.is_none()
-            && self.memory.is_none()
-            && self.gpu.is_none()
-            && self.ephemeral_storage.is_none()
-            && self.shm.is_none()
+        self.cpu.is_none() && self.memory.is_none() && self.gpu.is_none() && self.ephemeral_storage.is_none() && self.shm.is_none()
     }
 
     /// Per-axis maximum (`None` on one side takes the other).

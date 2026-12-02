@@ -31,7 +31,9 @@ use rightsizer_core::{AttemptRecord, Bytes, Decision, Lease, Mode, Requests, Res
 use rightsizer_plugin::protocol::{DecideParams, DecideResult};
 use rightsizer_plugin::{AdapterEnv, Native, Patch, PluginError, Result};
 
-use crate::adapter::{Parsed, SlurmNative, apply_argv_options, apply_patch, component_changes, extract_parsed, option_key, parse_native, render_changes, validate_parsed};
+use crate::adapter::{
+    Parsed, SlurmNative, apply_argv_options, apply_patch, component_changes, extract_parsed, option_key, parse_native, render_changes, validate_parsed,
+};
 use crate::attest::split_tokens;
 use crate::runner::CommandRunner;
 use crate::sbatch::parse;
@@ -176,7 +178,11 @@ fn argv_diff(old: &[String], new: &[String]) -> String {
     if old == new {
         return String::new();
     }
-    format!("- sbatch {}\n+ sbatch {}\n", shlex::try_join(old.iter().map(String::as_str)).unwrap_or_default(), shlex::try_join(new.iter().map(String::as_str)).unwrap_or_default())
+    format!(
+        "- sbatch {}\n+ sbatch {}\n",
+        shlex::try_join(old.iter().map(String::as_str)).unwrap_or_default(),
+        shlex::try_join(new.iter().map(String::as_str)).unwrap_or_default()
+    )
 }
 
 /// Read the script an argv names (relative to `cwd`).
@@ -313,7 +319,8 @@ async fn wait_for(job: &str, cfg: &WrapperConfig, runner: &dyn CommandRunner) ->
                         _ => 4,
                     };
                     let worst = rows.iter().min_by_key(|(_, s)| rank(s)).map(|(_, s)| s.clone()).unwrap_or_default();
-                    let oom_tasks = rows.iter().filter(|(_, s)| s == "OUT_OF_MEMORY").filter_map(|(id, _)| id.split_once('_').map(|(_, t)| t.to_string())).collect();
+                    let oom_tasks =
+                        rows.iter().filter(|(_, s)| s == "OUT_OF_MEMORY").filter_map(|(id, _)| id.split_once('_').map(|(_, t)| t.to_string())).collect();
                     return (worst, oom_tasks);
                 }
             }
@@ -386,12 +393,21 @@ pub async fn run(args: &[String], stdin_script: Option<String>, decider: &dyn De
             None
         }
     };
-    let env: BTreeMap<String, String> = cfg.process_env.iter().filter(|(k, _)| k.starts_with("SBATCH_") || k.starts_with("RIGHTSIZER_")).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let env: BTreeMap<String, String> =
+        cfg.process_env.iter().filter(|(k, _)| k.starts_with("SBATCH_") || k.starts_with("RIGHTSIZER_")).map(|(k, v)| (k.clone(), v.clone())).collect();
     let native = SlurmNative::Sbatch { argv: args.to_vec(), script: script.clone(), env };
     let native = Native::Object { value: serde_json::to_value(&native).unwrap_or_default() };
-    let original = Submission { argv: args.to_vec(), script: script.clone(), script_index: parse(args, script.as_deref(), &BTreeMap::new()).ok().and_then(|j| j.script_index) };
+    let original = Submission {
+        argv: args.to_vec(),
+        script: script.clone(),
+        script_index: parse(args, script.as_deref(), &BTreeMap::new()).ok().and_then(|j| j.script_index),
+    };
     let unchanged = |out: &mut WrapperOutcome, extra_env: Vec<(String, String)>| {
-        let sub = Submission { script: if original.script_index.is_some() { None } else { original.script.clone() }, argv: original.argv.clone(), script_index: None };
+        let sub = Submission {
+            script: if original.script_index.is_some() { None } else { original.script.clone() },
+            argv: original.argv.clone(),
+            script_index: None,
+        };
         (sub, extra_env, out.exit_code)
     };
 
@@ -460,7 +476,8 @@ pub async fn run(args: &[String], stdin_script: Option<String>, decider: &dyn De
     if let Some(n) = &patched
         && let Ok(sub) = submission_of(n)
     {
-        out.diff = format!("{}{}", argv_diff(&original.argv, &sub.argv), line_diff(original.script.as_deref().unwrap_or(""), sub.script.as_deref().unwrap_or("")));
+        out.diff =
+            format!("{}{}", argv_diff(&original.argv, &sub.argv), line_diff(original.script.as_deref().unwrap_or(""), sub.script.as_deref().unwrap_or("")));
     }
     let mut explanation = vec![result.summary.clone()];
     for d in &result.decisions {
@@ -479,7 +496,9 @@ pub async fn run(args: &[String], stdin_script: Option<String>, decider: &dyn De
     if !enforce {
         let (sub, _, _) = unchanged(&mut out, vec![]);
         let id = submit(&sub, cfg, runner, &decided_env, &mut out).await;
-        if cfg.watch && let Some(id) = id {
+        if cfg.watch
+            && let Some(id) = id
+        {
             let (state, _) = wait_for(&id, cfg, runner).await;
             out.exit_code = if state == "COMPLETED" { 0 } else { 1 };
             out.final_state = Some(state);
@@ -604,7 +623,12 @@ pub async fn run(args: &[String], stdin_script: Option<String>, decider: &dyn De
         out.messages.push(format!(
             "rightsizer: job {id} ran out of memory; resubmitting at ladder step {step}/{} ({})",
             cfg.max_steps,
-            applied.iter().filter_map(|a| a.requests.memory).map(|m| rightsizer_core::units::format_slurm_mem(Bytes(m.0.div_ceil(1 << 20) << 20))).collect::<Vec<_>>().join(", ")
+            applied
+                .iter()
+                .filter_map(|a| a.requests.memory)
+                .map(|m| rightsizer_core::units::format_slurm_mem(Bytes(m.0.div_ceil(1 << 20) << 20)))
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
 }

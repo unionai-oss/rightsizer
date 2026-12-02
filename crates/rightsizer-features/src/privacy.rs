@@ -50,14 +50,7 @@ pub struct Privacy {
 
 impl Default for Privacy {
     fn default() -> Self {
-        Privacy {
-            send_source: false,
-            send: Vec::new(),
-            redact: Vec::new(),
-            history_limit: WorkloadContext::HISTORY_LIMIT,
-            labels: Vec::new(),
-            salt: None,
-        }
+        Privacy { send_source: false, send: Vec::new(), redact: Vec::new(), history_limit: WorkloadContext::HISTORY_LIMIT, labels: Vec::new(), salt: None }
     }
 }
 
@@ -153,11 +146,7 @@ pub fn uri_hash(uri: &str, salt: &str) -> String {
 /// key may legitimately contain `?`).
 pub fn identity_uri(uri: &str) -> &str {
     let lower = uri.get(..8).unwrap_or(uri).to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") {
-        uri.split(['?', '#']).next().unwrap_or(uri)
-    } else {
-        uri
-    }
+    if lower.starts_with("http://") || lower.starts_with("https://") { uri.split(['?', '#']).next().unwrap_or(uri) } else { uri }
 }
 
 /// The context a remote estimator receives (SPEC §11): source dropped unless

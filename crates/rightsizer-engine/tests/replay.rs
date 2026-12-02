@@ -25,7 +25,8 @@ impl Estimator for HistMax {
         if m <= 0.0 {
             return Err(EstimateError::Insufficient("no history".into()));
         }
-        let mut e = Estimate::empty(Provenance { estimator: "histmax".into(), version: "1".into(), grid: "rs-grid-v1".into(), features: String::new(), latency_ms: 0 });
+        let mut e =
+            Estimate::empty(Provenance { estimator: "histmax".into(), version: "1".into(), grid: "rs-grid-v1".into(), features: String::new(), latency_ms: 0 });
         e.memory = Some(AxisEstimate::Point { value: m });
         e.cpu_mean = Some(AxisEstimate::Point { value: 1.0 });
         Ok(e)

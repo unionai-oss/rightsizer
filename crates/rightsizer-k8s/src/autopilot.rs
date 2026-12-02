@@ -181,7 +181,9 @@ fn bump(spec: &mut Value, resource: &str, delta: u64) {
         *req = Value::Object(Default::default());
     }
     let req = req.as_object_mut().expect("object");
-    let cur = req.get(resource).map(|v| if resource == "cpu" { cpu_of(v).map(|c| c.0 as u64).unwrap_or(0) } else { crate::resources::bytes_of(v).map(|b| b.0).unwrap_or(0) });
+    let cur = req
+        .get(resource)
+        .map(|v| if resource == "cpu" { cpu_of(v).map(|c| c.0 as u64).unwrap_or(0) } else { crate::resources::bytes_of(v).map(|b| b.0).unwrap_or(0) });
     let new = cur.unwrap_or(0) + delta;
     let val = if resource == "cpu" { cpu_value(rightsizer_core::MilliCpu(new.min(u32::MAX as u64) as u32)) } else { bytes_value(Bytes(new)) };
     req.insert(resource.into(), val);

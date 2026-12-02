@@ -57,7 +57,17 @@ fn vectors() -> Value {
         ..Default::default()
     };
     let mut cases = Vec::new();
-    let mut add = |name: &str, signed: &JobDescResources, seen: &JobDescResources, acct_signed: &str, acct_seen: Option<&str>, default_account: Option<&str>, uid_seen: u32, script_signed: &str, script_seen: &str, now: u64, token_override: Option<String>| {
+    let mut add = |name: &str,
+                   signed: &JobDescResources,
+                   seen: &JobDescResources,
+                   acct_signed: &str,
+                   acct_seen: Option<&str>,
+                   default_account: Option<&str>,
+                   uid_seen: u32,
+                   script_signed: &str,
+                   script_seen: &str,
+                   now: u64,
+                   token_override: Option<String>| {
         let claims = TokenClaims {
             uid: 1000,
             account: acct_signed.into(),
@@ -123,7 +133,14 @@ fn vectors() -> Value {
     // Signed with the old (verify-only) key: still valid during rotation.
     let old = KeyRing::parse(&KEYS.replace("verify", "tmp").replace("active", "verify").replace("tmp", "active")).unwrap();
     let old_token = old
-        .sign(&TokenClaims { uid: 1000, account: "mlteam".into(), script_sha256: script_sha256(script.as_bytes()), resources: base.clone(), decision_id: id, expiry })
+        .sign(&TokenClaims {
+            uid: 1000,
+            account: "mlteam".into(),
+            script_sha256: script_sha256(script.as_bytes()),
+            resources: base.clone(),
+            decision_id: id,
+            expiry,
+        })
         .unwrap();
     add("valid_old_key", &base, &base, "mlteam", Some("mlteam"), None, 1000, script, script, now, Some(old_token));
     add("malformed", &base, &base, "mlteam", Some("mlteam"), None, 1000, script, script, now, Some("not-a-token".into()));

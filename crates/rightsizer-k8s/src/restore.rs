@@ -11,10 +11,10 @@ use crate::edit::{self, Op, Path, Seg, join, pointer};
 use crate::extract::{self, DECISION_ID, RECOMMENDATION};
 use crate::objects::{self, Kind};
 use crate::path;
-use crate::segs;
 use crate::prior::{PRIOR_ANNOTATION, SigningKeys};
 use crate::render::SIZED_LABEL;
 use crate::resources::{bytes_value, cpu_value};
+use crate::segs;
 
 /// What restore found.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -40,7 +40,11 @@ fn field_ops(res: &Path, cur: &Value, orig: &ResourceSpec) -> Vec<Op> {
         let have = edit::get(cur, &p);
         match (want, have) {
             (Some(w), Some(h)) => {
-                let same = if k == "cpu" { crate::resources::cpu_of(h).ok() == crate::resources::cpu_of(&w).ok() } else { crate::resources::bytes_of(h).ok() == crate::resources::bytes_of(&w).ok() };
+                let same = if k == "cpu" {
+                    crate::resources::cpu_of(h).ok() == crate::resources::cpu_of(&w).ok()
+                } else {
+                    crate::resources::bytes_of(h).ok() == crate::resources::bytes_of(&w).ok()
+                };
                 if !same {
                     ops.push(Op::Set { path: p, value: w });
                 }

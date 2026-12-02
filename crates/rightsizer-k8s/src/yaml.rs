@@ -127,8 +127,25 @@ pub struct YamlError {
 }
 
 enum Frame {
-    Map { start: usize, col: usize, flow: bool, aliased: bool, anchor: usize, entries: Vec<(YNode, YNode)>, pending_key: Option<YNode>, vals: Vec<(String, Value)> },
-    Seq { start: usize, col: usize, flow: bool, aliased: bool, anchor: usize, items: Vec<YNode>, vals: Vec<Value> },
+    Map {
+        start: usize,
+        col: usize,
+        flow: bool,
+        aliased: bool,
+        anchor: usize,
+        entries: Vec<(YNode, YNode)>,
+        pending_key: Option<YNode>,
+        vals: Vec<(String, Value)>,
+    },
+    Seq {
+        start: usize,
+        col: usize,
+        flow: bool,
+        aliased: bool,
+        anchor: usize,
+        items: Vec<YNode>,
+        vals: Vec<Value>,
+    },
 }
 
 struct Builder<'s> {
@@ -238,11 +255,7 @@ impl<'i, 's> SpannedEventReceiver<'i> for Builder<'s> {
                         last.1 = Value::Null;
                     }
                 }
-                let content_end = if flow {
-                    end
-                } else {
-                    entries.last().map(|(k, v)| k.end.max(v.end)).unwrap_or(s)
-                };
+                let content_end = if flow { end } else { entries.last().map(|(k, v)| k.end.max(v.end)).unwrap_or(s) };
                 let mut map = serde_json::Map::new();
                 for (k, v) in vals {
                     if k == "<<" {

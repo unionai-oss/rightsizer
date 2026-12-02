@@ -68,7 +68,9 @@ fn job_submit_verifies_rust_tokens_on_the_cluster() {
     let wrap_argv = shlex::split("-p gpu -A mlteam --mem=64M --wrap 'echo hi there'").unwrap();
     let wjob = parse(&wrap_argv, None, &Default::default()).unwrap();
     let wtok = sign_job(&wjob, 1000, "mlteam", &[id], 1_900_000_000, &ring).unwrap().remove(0);
-    let wid = sh(&format!("tests/infra/slurm.sh exec -u alice bash -c \"RIGHTSIZER_TOKEN={wtok} sbatch --parsable -p gpu -A mlteam --mem=64M --wrap 'echo hi there'\""));
+    let wid = sh(&format!(
+        "tests/infra/slurm.sh exec -u alice bash -c \"RIGHTSIZER_TOKEN={wtok} sbatch --parsable -p gpu -A mlteam --mem=64M --wrap 'echo hi there'\""
+    ));
     sh(&format!("tests/infra/slurm.sh exec scancel {} {wid}", ids.join(" ")));
     std::thread::sleep(std::time::Duration::from_secs(3));
     let mut results = Vec::new();

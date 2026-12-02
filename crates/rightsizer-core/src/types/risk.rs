@@ -120,15 +120,9 @@ impl RiskProfile {
     /// The penalties this profile stands for.
     pub fn penalties(&self) -> Penalties {
         match self {
-            RiskProfile::Named(RiskName::Lean) => {
-                Penalties { oom_penalty: 1.0, delay_penalty: 1.0, neighbour_penalty: 1.0 }
-            }
-            RiskProfile::Named(RiskName::Balanced) => {
-                Penalties { oom_penalty: 4.0, delay_penalty: 1.0, neighbour_penalty: 2.0 }
-            }
-            RiskProfile::Named(RiskName::Averse) => {
-                Penalties { oom_penalty: 16.0, delay_penalty: 1.0, neighbour_penalty: 4.0 }
-            }
+            RiskProfile::Named(RiskName::Lean) => Penalties { oom_penalty: 1.0, delay_penalty: 1.0, neighbour_penalty: 1.0 },
+            RiskProfile::Named(RiskName::Balanced) => Penalties { oom_penalty: 4.0, delay_penalty: 1.0, neighbour_penalty: 2.0 },
+            RiskProfile::Named(RiskName::Averse) => Penalties { oom_penalty: 16.0, delay_penalty: 1.0, neighbour_penalty: 4.0 },
             RiskProfile::Custom(p) => *p,
         }
     }

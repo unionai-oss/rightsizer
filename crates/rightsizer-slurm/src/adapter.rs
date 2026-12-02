@@ -25,8 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use rightsizer_core::units::format_slurm_mem;
 use rightsizer_core::{
-    AcceleratorId, Axis, AxisSet, Bytes, CodeInfo, CodeRef, Constraints, ContextSeed, GpuShape, GroupId, Hold, HoldReason, ManifestFeatures,
-    MilliCpu, Prior, Requests, ResourceSpec, ScalarValue, UnitId,
+    AcceleratorId, Axis, AxisSet, Bytes, CodeInfo, CodeRef, Constraints, ContextSeed, GpuShape, GroupId, Hold, HoldReason, ManifestFeatures, MilliCpu, Prior,
+    Requests, ResourceSpec, ScalarValue, UnitId,
 };
 use rightsizer_plugin::{Adapter, AdapterEnv, Extracted, Native, Patch, PluginError, Rejection, Result, SkipReason, TextEdit, Unit, apply_text_edits};
 
@@ -139,12 +139,15 @@ impl Parsed {
     pub fn is_het(&self) -> bool {
         match self.kind {
             NativeKind::CliFilter => {
-                self.offset > 0 || self.job.script.as_deref().is_some_and(|s| crate::sbatch::lines_with_offsets(s).iter().any(|(_, l)| {
-                    crate::sbatch::directive_magic(l).is_some_and(|m| {
-                        let r = l[m..].trim_start().to_ascii_lowercase();
-                        r.starts_with("hetjob") || r.starts_with("packjob")
+                self.offset > 0
+                    || self.job.script.as_deref().is_some_and(|s| {
+                        crate::sbatch::lines_with_offsets(s).iter().any(|(_, l)| {
+                            crate::sbatch::directive_magic(l).is_some_and(|m| {
+                                let r = l[m..].trim_start().to_ascii_lowercase();
+                                r.starts_with("hetjob") || r.starts_with("packjob")
+                            })
+                        })
                     })
-                }))
             }
             _ => self.job.components.len() > 1,
         }
@@ -365,13 +368,7 @@ fn build_unit(p: &Parsed, k: usize, s: &SlurmSettings, account: &str, env: &Adap
         seed: ContextSeed {
             inputs: vec![],
             code: Some(CodeRef::Info { info: CodeInfo { digest, tokens: vec![], source: None } }),
-            manifest: ManifestFeatures {
-                distributed,
-                distributed_markers: markers(p.job.script.as_deref()),
-                launcher: None,
-                extra,
-                ..Default::default()
-            },
+            manifest: ManifestFeatures { distributed, distributed_markers: markers(p.job.script.as_deref()), launcher: None, extra, ..Default::default() },
             labels,
         },
         constraints: Constraints { pinned: p.job.rightsizer.pins, held, ceiling, ..Default::default() },
@@ -646,8 +643,7 @@ impl RenderedEdits {
             (true, true) => Patch::None,
             (false, true) => Patch::TextEdits { edits: self.script },
             (_, false) => {
-                let mut m: serde_json::Map<String, serde_json::Value> =
-                    self.options.into_iter().map(|(k, v)| (k, serde_json::Value::String(v))).collect();
+                let mut m: serde_json::Map<String, serde_json::Value> = self.options.into_iter().map(|(k, v)| (k, serde_json::Value::String(v))).collect();
                 if !self.script.is_empty() {
                     m.insert(SCRIPT_EDITS_KEY.into(), serde_json::to_value(&self.script).unwrap_or_default());
                 }

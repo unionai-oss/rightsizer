@@ -37,10 +37,7 @@
 
 use crate::grid::{Grid, GridAxis};
 use crate::normalize::{CellDist, Normalized};
-use crate::types::{
-    AcceleratorId, Bytes, GpuShape, MilliCpu, NodeShape, ParallelismMode, Penalties, PlatformRef, PriceModel, Rates,
-    Requests, Shape,
-};
+use crate::types::{AcceleratorId, Bytes, GpuShape, MilliCpu, NodeShape, ParallelismMode, Penalties, PlatformRef, PriceModel, Rates, Requests, Shape};
 
 /// The tuner's default CPU node: m6i.xlarge, 4 vCPU, 16 GiB, $0.192/h
 /// (`tuner:bench/grid.py`), used when the platform lists no shapes.
@@ -241,11 +238,8 @@ impl<'a> CostModel<'a> {
         let grid_cpu = inp.grid.values(GridAxis::Cpu);
         let d = inp.demand;
         let walltime_h = if d.duration.timeout_modeling { inp.platform.walltime_s.map(|w| w as f64 / 3600.0) } else { None };
-        let durations_h = if walltime_h.is_some() {
-            d.duration.scenarios.iter().map(|(w, s)| (*w, s / 3600.0)).collect()
-        } else {
-            vec![(1.0, d.duration.mean_s() / 3600.0)]
-        };
+        let durations_h =
+            if walltime_h.is_some() { d.duration.scenarios.iter().map(|(w, s)| (*w, s / 3600.0)).collect() } else { vec![(1.0, d.duration.mean_s() / 3600.0)] };
         let p_need_gpu = match &d.gpu_memory {
             Some(g) if g.zero_cell => 1.0 - g.probs[0],
             Some(_) => 1.0,
@@ -307,11 +301,7 @@ impl<'a> CostModel<'a> {
         let Some(c) = cpu else { return 1.0 };
         let v = c.as_cores();
         let i = self.grid_cpu.partition_point(|&x| x < v - 1e-9);
-        if i < self.grid_cpu.len() && (self.grid_cpu[i] - v).abs() < 1e-9 {
-            self.grid_cpu_stretch[i]
-        } else {
-            self.stretch_raw(v)
-        }
+        if i < self.grid_cpu.len() && (self.grid_cpu[i] - v).abs() < 1e-9 { self.grid_cpu_stretch[i] } else { self.stretch_raw(v) }
     }
 
     /// P(busiest device's need > its usable memory) on `gpu`.
@@ -402,15 +392,9 @@ impl<'a> CostModel<'a> {
             busiest_device_need(med, g.count, d.parallelism.mode, d.parallelism.imbalance as f64) <= dev.0 as f64 + 1.0
         };
         let ok = |c: &Candidate| {
-            need_mem.is_none_or(|n| c.effective_memory.0 as f64 >= n)
-                && need_cpu.is_none_or(|n| c.cpu.is_none_or(|x| x.as_cores() + 1e-9 >= n))
-                && gpu_ok(c)
+            need_mem.is_none_or(|n| c.effective_memory.0 as f64 >= n) && need_cpu.is_none_or(|n| c.cpu.is_none_or(|x| x.as_cores() + 1e-9 >= n)) && gpu_ok(c)
         };
-        let fitting = pool
-            .iter()
-            .filter(|c| ok(c))
-            .map(|c| (self.rate(c), c))
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let fitting = pool.iter().filter(|c| ok(c)).map(|c| (self.rate(c), c)).min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((r, c)) = fitting {
             return (r.max(1e-9), self.stretch(c.cpu));
         }
@@ -483,10 +467,7 @@ impl<'a> CostModel<'a> {
         let pg = first_fit_probs(&sf_g);
 
         // Rates per (memory step, GPU step).
-        let rates: Vec<Vec<f64>> = mem_states
-            .iter()
-            .map(|ms| gpu_states.iter().map(|g| self.rate(&Candidate { gpu: *g, ..ms.clone() })).collect())
-            .collect();
+        let rates: Vec<Vec<f64>> = mem_states.iter().map(|ms| gpu_states.iter().map(|g| self.rate(&Candidate { gpu: *g, ..ms.clone() })).collect()).collect();
         let rate0 = rates[0][0];
         let p_timeout = self.p_timeout(stretch);
         let (big_m, big_g) = (mem_states.len() - 1, gpu_states.len() - 1);
@@ -495,8 +476,7 @@ impl<'a> CostModel<'a> {
         let mut expected = 0.0;
         for &(wd, d) in &self.durations_h {
             let timeout = self.walltime_h.is_some_and(|w| stretch * d > w);
-            let oracle_cost =
-                if tuner { self.oracle_rate * d * (self.oracle_stretch + ao) } else { self.oracle_rate * d * (1.0 + ao) };
+            let oracle_cost = if tuner { self.oracle_rate * d * (self.oracle_stretch + ao) } else { self.oracle_rate * d * (1.0 + ao) };
             let oracle_hours = d * (1.0 + ao);
             let mut e_d = 0.0;
             for (km, &pkm) in pm.iter().enumerate() {
@@ -544,9 +524,7 @@ impl<'a> CostModel<'a> {
                     if tuner {
                         // The tuner: an exhausted ladder ends failed; lateness is throttling only.
                         let retries = if terminal { (fails - 1.0).max(0.0) } else { fails };
-                        let total = cost
-                            + pen.oom_penalty * oracle_cost * retries
-                            + pen.delay_penalty * oracle_cost * (stretch - 1.0).max(0.0);
+                        let total = cost + pen.oom_penalty * oracle_cost * retries + pen.delay_penalty * oracle_cost * (stretch - 1.0).max(0.0);
                         e_d += prob * total;
                         continue;
                     }
@@ -556,9 +534,7 @@ impl<'a> CostModel<'a> {
                         cost += self.prior_rate * run;
                         hours += run;
                     }
-                    let total = cost
-                        + pen.oom_penalty * oracle_cost * fails
-                        + pen.delay_penalty * self.oracle_rate * (hours - oracle_hours).max(0.0);
+                    let total = cost + pen.oom_penalty * oracle_cost * fails + pen.delay_penalty * self.oracle_rate * (hours - oracle_hours).max(0.0);
                     e_d += prob * total;
                 }
             }
@@ -597,9 +573,7 @@ pub fn first_fit_probs(sf: &[f64]) -> Vec<f64> {
 /// The busiest device's need for a total GPU memory demand (SPEC §5.4).
 pub fn busiest_device_need(total: f64, count: u32, mode: ParallelismMode, imbalance: f64) -> f64 {
     match mode {
-        ParallelismMode::Sharded if count > 1 => {
-            (total - GPU_CONTEXT_BYTES).max(0.0) * imbalance.max(1.0) / count as f64 + GPU_CONTEXT_BYTES
-        }
+        ParallelismMode::Sharded if count > 1 => (total - GPU_CONTEXT_BYTES).max(0.0) * imbalance.max(1.0) / count as f64 + GPU_CONTEXT_BYTES,
         _ => total,
     }
 }
@@ -607,9 +581,7 @@ pub fn busiest_device_need(total: f64, count: u32, mode: ParallelismMode, imbala
 /// P(busiest device's need > `device_bytes`) on `count` devices.
 pub fn gpu_fail_prob(d: &CellDist, device_bytes: f64, count: u32, mode: ParallelismMode, imbalance: f64) -> f64 {
     let threshold = match mode {
-        ParallelismMode::Sharded if count > 1 => {
-            (device_bytes - GPU_CONTEXT_BYTES).max(0.0) * count as f64 / imbalance.max(1.0) + GPU_CONTEXT_BYTES
-        }
+        ParallelismMode::Sharded if count > 1 => (device_bytes - GPU_CONTEXT_BYTES).max(0.0) * count as f64 / imbalance.max(1.0) + GPU_CONTEXT_BYTES,
         _ => device_bytes,
     };
     d.sf(threshold)

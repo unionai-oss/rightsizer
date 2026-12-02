@@ -51,9 +51,8 @@ pub fn resolve_salt(p: &PrivacyConfig) -> (Option<String>, Option<String>) {
 /// builder skips (unknown or M4 kinds; an empty chain falls back to
 /// `prior`) are logged, and are configuration errors under `strict`.
 pub async fn build_chain(config: &Config, names: Option<&[String]>) -> Result<EstimatorChain, ConfigError> {
-    let mut spec: ChainSpec = serde_json::to_value(&config.estimator)
-        .and_then(serde_json::from_value)
-        .map_err(|e| ConfigError::Invalid(format!("estimator: {e}")))?;
+    let mut spec: ChainSpec =
+        serde_json::to_value(&config.estimator).and_then(serde_json::from_value).map_err(|e| ConfigError::Invalid(format!("estimator: {e}")))?;
     if let Some(n) = names {
         spec.chain = n.to_vec();
     }

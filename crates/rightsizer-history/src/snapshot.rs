@@ -104,10 +104,20 @@ pub const COLUMNS: &[&str] = &[
 fn kind_of(col: &str) -> Kind {
     match col {
         "at" => Kind::Ts,
-        "attempt" | "input_bytes" | "req_cpu_m" | "req_memory" | "lim_cpu_m" | "lim_memory" | "prior_cpu_m" | "prior_memory"
-        | "recommended_cpu_m" | "recommended_memory" | "applied_cpu_m" | "applied_memory" => Kind::I64,
-        "memory_peak" | "memory_peak_resolution_s" | "cpu_mean" | "cpu_peak_window" | "gpu_memory_peak" | "gpu_util_mean"
-        | "cpu_throttled_frac" | "t_peak_frac" | "duration_s" | "propensity" | "expected_cost" | "p_fail" => Kind::F64,
+        "attempt" | "input_bytes" | "req_cpu_m" | "req_memory" | "lim_cpu_m" | "lim_memory" | "prior_cpu_m" | "prior_memory" | "recommended_cpu_m"
+        | "recommended_memory" | "applied_cpu_m" | "applied_memory" => Kind::I64,
+        "memory_peak"
+        | "memory_peak_resolution_s"
+        | "cpu_mean"
+        | "cpu_peak_window"
+        | "gpu_memory_peak"
+        | "gpu_util_mean"
+        | "cpu_throttled_frac"
+        | "t_peak_frac"
+        | "duration_s"
+        | "propensity"
+        | "expected_cost"
+        | "p_fail" => Kind::F64,
         _ => Kind::Str,
     }
 }

@@ -68,7 +68,10 @@ fn sbatch_directive_edits_keep_the_digest() {
 #[test]
 fn yaml_resource_edits_keep_the_digest() {
     let a = "apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: t\nspec:\n  template:\n    spec:\n      containers:\n      - name: main\n        image: img:1\n        resources:\n          requests: {cpu: \"1\", memory: 2Gi}\n        args: [\"--n\", \"10\"]\n";
-    let b = a.replace("requests: {cpu: \"1\", memory: 2Gi}", "requests:\n            cpu: \"8\"\n            memory: 32Gi\n          limits:\n            memory: 32Gi");
+    let b = a.replace(
+        "requests: {cpu: \"1\", memory: 2Gi}",
+        "requests:\n            cpu: \"8\"\n            memory: 32Gi\n          limits:\n            memory: 32Gi",
+    );
     assert_eq!(code_digest(a), code_digest(&b));
     assert_ne!(code_digest(a), code_digest(&a.replace("img:1", "img:2")));
     assert_ne!(code_digest(a), code_digest(&a.replace("\"10\"", "\"11\"")));

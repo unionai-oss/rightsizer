@@ -29,8 +29,7 @@ impl<F: Fn(&EstimatorInfo) -> bool + Send + Sync> SkipPolicy for F {
 
 impl SkipPolicy for [String] {
     fn skip(&self, info: &EstimatorInfo) -> bool {
-        self.iter()
-            .any(|s| *s == info.id || s.strip_prefix(info.id.as_str()).and_then(|r| r.strip_prefix('@')) == Some(info.version.as_str()))
+        self.iter().any(|s| *s == info.id || s.strip_prefix(info.id.as_str()).and_then(|r| r.strip_prefix('@')) == Some(info.version.as_str()))
     }
 }
 

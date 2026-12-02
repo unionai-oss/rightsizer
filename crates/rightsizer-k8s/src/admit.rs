@@ -47,15 +47,19 @@ impl WebhookMetrics {
     /// Register in `registry` (idempotent per registry: a second call reuses nothing,
     /// so call once per engine).
     pub fn new(registry: &prometheus::Registry) -> Self {
-        let requests = IntCounterVec::new(Opts::new("rightsizer_webhook_requests_total", "Admission requests by result."), &["webhook", "result"]).expect("metric");
+        let requests =
+            IntCounterVec::new(Opts::new("rightsizer_webhook_requests_total", "Admission requests by result."), &["webhook", "result"]).expect("metric");
         let duration = HistogramVec::new(
-            HistogramOpts::new("rightsizer_webhook_admission_duration_seconds", "Admission request latency (webhook side).").buckets(vec![
-                0.0005, 0.001, 0.002, 0.003, 0.005, 0.0075, 0.01, 0.015, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.25, 0.5, 1.0, 2.0,
-            ]),
+            HistogramOpts::new("rightsizer_webhook_admission_duration_seconds", "Admission request latency (webhook side).")
+                .buckets(vec![0.0005, 0.001, 0.002, 0.003, 0.005, 0.0075, 0.01, 0.015, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.25, 0.5, 1.0, 2.0]),
             &["webhook"],
         )
         .expect("metric");
-        let fail_open = IntCounterVec::new(Opts::new("rightsizer_webhook_fail_open_total", "Requests admitted unchanged because of an error (S1)."), &["webhook", "reason"]).expect("metric");
+        let fail_open = IntCounterVec::new(
+            Opts::new("rightsizer_webhook_fail_open_total", "Requests admitted unchanged because of an error (S1)."),
+            &["webhook", "reason"],
+        )
+        .expect("metric");
         let _ = registry.register(Box::new(requests.clone()));
         let _ = registry.register(Box::new(duration.clone()));
         let _ = registry.register(Box::new(fail_open.clone()));
@@ -306,7 +310,8 @@ impl Admitter {
         let left = self.opts.deadline.saturating_sub(t0.elapsed());
         let budget = (left.as_millis() as u32).saturating_sub(250).clamp(20, 800);
         let groups = runtime::requests(&adapter, &ex, &state, &policy, Some(budget), true)?;
-        let prefetch_reqs: Vec<Vec<DecideRequest>> = if missing.is_empty() { vec![] } else { groups.iter().map(|g| g.iter().map(|(_, r)| r.clone()).collect()).collect() };
+        let prefetch_reqs: Vec<Vec<DecideRequest>> =
+            if missing.is_empty() { vec![] } else { groups.iter().map(|g| g.iter().map(|(_, r)| r.clone()).collect()).collect() };
         let mut decisions = runtime::decide_all(&self.engine, groups).await;
         let mut rmode = runtime::render_mode(&decisions);
         if rmode == Mode::Off {
@@ -317,7 +322,17 @@ impl Admitter {
         }
         let object_id = decisions.first().map(|(_, d)| d.id.to_string());
         let render = |m: Mode, ds: &[(Unit, Decision)]| {
-            adapter.render_with(&native, &RenderRequest { mode: m, decision_id: object_id.clone(), units: runtime::render_units(ds, m), annotate: true, output: Output::JsonPatch, namespace: None })
+            adapter.render_with(
+                &native,
+                &RenderRequest {
+                    mode: m,
+                    decision_id: object_id.clone(),
+                    units: runtime::render_units(ds, m),
+                    annotate: true,
+                    output: Output::JsonPatch,
+                    namespace: None,
+                },
+            )
         };
         let mut warnings = Vec::new();
         let mut result = String::new();

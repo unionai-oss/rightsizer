@@ -32,8 +32,8 @@ use ulid::Ulid;
 
 use crate::sql::{attempt_body, decision_cols, reset_body, run_cols, scope_path, to_json, trip_body};
 use crate::{
-    ATTEMPT_TTL, Backend, CompactOptions, CompactReport, CompactionStatus, DecisionFilter, HistoryStore, PutOutcome, Role,
-    StoreError, StoreInfo, StoreStats, attempt_expired, decode_value,
+    ATTEMPT_TTL, Backend, CompactOptions, CompactReport, CompactionStatus, DecisionFilter, HistoryStore, PutOutcome, Role, StoreError, StoreInfo, StoreStats,
+    attempt_expired, decode_value,
 };
 
 /// Keeps the client types in this feature's dependency set.
@@ -187,7 +187,10 @@ impl PostgresConfig {
         } else {
             u.query_pairs_mut().clear().extend_pairs(keep);
         }
-        if !schema.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') || schema.is_empty() || schema.starts_with(|c: char| c.is_ascii_digit()) {
+        if !schema.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            || schema.is_empty()
+            || schema.starts_with(|c: char| c.is_ascii_digit())
+        {
             return Err(StoreError::Config(format!("postgres schema {schema:?} must match [a-z_][a-z0-9_]*")));
         }
         Ok(PostgresConfig {
@@ -228,13 +231,14 @@ fn pg_err(e: tokio_postgres::Error) -> StoreError {
     StoreError::Unreachable(e.to_string())
 }
 
-
 async fn connect_client(cfg: &PostgresConfig) -> Result<Client, StoreError> {
     let pc = tokio_postgres::Config::from_str(&cfg.url).map_err(|e| StoreError::Config(format!("postgres URL: {e}")))?;
     if cfg.tls {
-        let ca = cfg.ca_file.clone().or_else(|| std::env::var_os("SSL_CERT_FILE").map(PathBuf::from)).ok_or_else(|| {
-            StoreError::Config("postgres TLS needs a CA bundle: sslrootcert=/path/ca.pem or $SSL_CERT_FILE".into())
-        })?;
+        let ca = cfg
+            .ca_file
+            .clone()
+            .or_else(|| std::env::var_os("SSL_CERT_FILE").map(PathBuf::from))
+            .ok_or_else(|| StoreError::Config("postgres TLS needs a CA bundle: sslrootcert=/path/ca.pem or $SSL_CERT_FILE".into()))?;
         use rustls::pki_types::CertificateDer;
         use rustls::pki_types::pem::PemObject;
         let mut roots = rustls::RootCertStore::empty();
@@ -417,7 +421,18 @@ impl HistoryStore for PostgresStore {
                      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT ON CONSTRAINT runs_dedup DO NOTHING",
                     self.t("runs")
                 ),
-                &[&r.key, &r.tenant, &r.invocation_id, &r.attempt, &r.source, &r.cluster, &r.started_at_ms, &Utc::now().timestamp_millis(), &(r.v as i32), &body],
+                &[
+                    &r.key,
+                    &r.tenant,
+                    &r.invocation_id,
+                    &r.attempt,
+                    &r.source,
+                    &r.cluster,
+                    &r.started_at_ms,
+                    &Utc::now().timestamp_millis(),
+                    &(r.v as i32),
+                    &body,
+                ],
             )
             .await
             .map_err(pg_err)?;
@@ -446,10 +461,8 @@ impl HistoryStore for PostgresStore {
         // transaction holding a lower id commits later), which the count
         // catches; compaction deletes only move the marker (one extra refresh).
         let c = self.client().await?;
-        let row = c
-            .query_one(&format!("SELECT COALESCE(MAX(id), 0), COUNT(*) FROM {} WHERE key = $1", self.t("runs")), &[&key.to_string()])
-            .await
-            .map_err(pg_err)?;
+        let row =
+            c.query_one(&format!("SELECT COALESCE(MAX(id), 0), COUNT(*) FROM {} WHERE key = $1", self.t("runs")), &[&key.to_string()]).await.map_err(pg_err)?;
         Ok(Some(format!("{}:{}", row.get::<_, i64>(0), row.get::<_, i64>(1))))
     }
 
@@ -509,8 +522,7 @@ impl HistoryStore for PostgresStore {
         // Current and N-1 (no platform segment) paths.
         let sp = scope_path(scope);
         let legacy = scope.legacy_path().unwrap_or_else(|| sp.clone());
-        let trips =
-            self.bodies(&format!("SELECT body FROM {} WHERE scope_path IN ($1, $2) ORDER BY id", self.t("breaker_trips")), &[&sp, &legacy]).await?;
+        let trips = self.bodies(&format!("SELECT body FROM {} WHERE scope_path IN ($1, $2) ORDER BY id", self.t("breaker_trips")), &[&sp, &legacy]).await?;
         let resets =
             self.bodies(&format!("SELECT body FROM {} WHERE scope_path IN ($1, $2) ORDER BY at_ms", self.t("breaker_resets")), &[&sp, &legacy]).await?;
         Ok(BreakerObjects {
@@ -580,9 +592,8 @@ impl HistoryStore for PostgresStore {
     }
 
     async fn attempt_get(&self, key: &WorkloadKey, invocation_id: &str) -> Result<Option<AttemptRecord>, StoreError> {
-        let rows = self
-            .bodies(&format!("SELECT body FROM {} WHERE key = $1 AND invocation_id = $2", self.t("attempts")), &[&key.to_string(), &invocation_id])
-            .await?;
+        let rows =
+            self.bodies(&format!("SELECT body FROM {} WHERE key = $1 AND invocation_id = $2", self.t("attempts")), &[&key.to_string(), &invocation_id]).await?;
         Ok(rows
             .into_iter()
             .next()
@@ -619,14 +630,18 @@ impl HistoryStore for PostgresStore {
                 .map_err(pg_err)?;
             let Some(row) = row else { return Err(StoreError::Other(format!("no attempt record for {invocation_id}"))) };
             let old: Value = row.get(0);
-            let mut rec = decode::<AttemptRecord>(old.clone(), "attempts").ok_or_else(|| StoreError::Other(format!("attempt record {invocation_id} unreadable")))?;
+            let mut rec =
+                decode::<AttemptRecord>(old.clone(), "attempts").ok_or_else(|| StoreError::Other(format!("attempt record {invocation_id} unreadable")))?;
             let lease = rec.lease.get_or_insert(Lease { opened_at: at, closed_at: None, outcome: None });
             lease.closed_at = Some(at);
             lease.outcome = Some(outcome);
             let new = json_value(&to_json(&rec)?)?;
             // Compare-and-swap on the old body.
             let n = c
-                .execute(&format!("UPDATE {} SET body = $3 WHERE key = $1 AND invocation_id = $2 AND body = $4", self.t("attempts")), &[&k, &invocation_id, &new, &old])
+                .execute(
+                    &format!("UPDATE {} SET body = $3 WHERE key = $1 AND invocation_id = $2 AND body = $4", self.t("attempts")),
+                    &[&k, &invocation_id, &new, &old],
+                )
                 .await
                 .map_err(pg_err)?;
             if n == 1 {
@@ -661,7 +676,9 @@ impl HistoryStore for PostgresStore {
                 )
             } else {
                 (
-                    c.execute(&format!("DELETE FROM {} WHERE started_at_ms < $1 AND written_at_ms < $2", self.t("runs")), &[&age, &grace]).await.map_err(pg_err)?,
+                    c.execute(&format!("DELETE FROM {} WHERE started_at_ms < $1 AND written_at_ms < $2", self.t("runs")), &[&age, &grace])
+                        .await
+                        .map_err(pg_err)?,
                     c.execute(&format!("DELETE FROM {} WHERE at_ms < $1 AND at_ms < $2", self.t("decisions")), &[&dec, &grace]).await.map_err(pg_err)?,
                     c.execute(&format!("DELETE FROM {} WHERE written_at_ms < $1", self.t("attempts")), &[&att]).await.map_err(pg_err)?,
                 )

@@ -102,11 +102,7 @@ fn webhook(o: &ManifestOptions, name: &str, path: &str, rules: Vec<Value>) -> Va
 
 /// The rules of `jobs.rightsizer.io`.
 pub fn job_rules(m3: bool) -> Vec<Value> {
-    let mut r = vec![
-        rule("batch", &["jobs", "cronjobs"]),
-        rule("jobset.x-k8s.io", &["jobsets"]),
-        rule("kubeflow.org", &["pytorchjobs"]),
-    ];
+    let mut r = vec![rule("batch", &["jobs", "cronjobs"]), rule("jobset.x-k8s.io", &["jobsets"]), rule("kubeflow.org", &["pytorchjobs"])];
     if m3 {
         r.push(rule("trainer.kubeflow.org", &["trainjobs"]));
         r.push(rule("ray.io", &["rayclusters", "rayjobs"]));
@@ -153,7 +149,11 @@ mod tests {
         assert_eq!(hooks[0]["name"], JOBS_WEBHOOK);
         assert_eq!(hooks[1]["name"], PODS_WEBHOOK);
         assert_eq!(hooks[1]["rules"][0]["resources"], json!(["pods"]));
-        let u = mutating_webhook_configuration(&ManifestOptions { endpoint: Endpoint::Url("https://host.k3d.internal:18443".into()), ca_bundle_pem: Some("PEM".into()), ..Default::default() });
+        let u = mutating_webhook_configuration(&ManifestOptions {
+            endpoint: Endpoint::Url("https://host.k3d.internal:18443".into()),
+            ca_bundle_pem: Some("PEM".into()),
+            ..Default::default()
+        });
         assert_eq!(u["webhooks"][0]["clientConfig"]["url"], "https://host.k3d.internal:18443/mutate/jobs");
         assert_eq!(u["webhooks"][0]["clientConfig"]["caBundle"], "UEVN");
     }

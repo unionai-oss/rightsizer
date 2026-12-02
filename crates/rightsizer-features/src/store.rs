@@ -246,11 +246,8 @@ fn build_http(base: &str, bearer: Option<String>, guard: Arc<SsrfGuard>) -> Opti
     {
         headers.insert(reqwest::header::AUTHORIZATION, v);
     }
-    let store = object_store::http::HttpBuilder::new()
-        .with_url(base)
-        .with_http_connector(crate::ssrf::client::GuardedConnector { guard, headers })
-        .build()
-        .ok()?;
+    let store =
+        object_store::http::HttpBuilder::new().with_url(base).with_http_connector(crate::ssrf::client::GuardedConnector { guard, headers }).build().ok()?;
     Some(Arc::new(store) as Arc<dyn ObjectStore>)
 }
 

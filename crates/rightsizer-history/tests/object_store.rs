@@ -218,10 +218,7 @@ async fn reads_n_and_n_minus_1_versions() {
     let newest = files(d.path()).into_iter().filter(|p| p.starts_with("v1/runs/")).max().unwrap();
     let j: serde_json::Value = serde_json::from_slice(&std::fs::read(d.path().join(newest)).unwrap()).unwrap();
     assert_eq!(j["v"], 1);
-    assert!(matches!(
-        rightsizer_history::check_write_version(2),
-        Err(StoreError::Config(_))
-    ));
+    assert!(matches!(rightsizer_history::check_write_version(2), Err(StoreError::Config(_))));
 }
 
 #[tokio::test]
@@ -289,13 +286,7 @@ print(n)
 
 fn run_py(script: &str, arg: &Path) -> Option<String> {
     let py = python()?;
-    let out = Command::new(py)
-        .env("PYTHONPATH", repo_root().join("python/rightsizer-runtime/src"))
-        .arg("-c")
-        .arg(script)
-        .arg(arg)
-        .output()
-        .unwrap();
+    let out = Command::new(py).env("PYTHONPATH", repo_root().join("python/rightsizer-runtime/src")).arg("-c").arg(script).arg(arg).output().unwrap();
     assert!(out.status.success(), "python failed: {}", String::from_utf8_lossy(&out.stderr));
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -417,8 +408,7 @@ async fn compaction_keeps_shards_it_cannot_read() {
 
     s.compact(&CompactOptions::at(now + Duration::days(2))).await.unwrap();
     assert!(fpath.exists(), "an unreadable-version shard is not deleted");
-    let ptr: LatestPointer =
-        serde_json::from_slice(&std::fs::read(d.path().join(format!("v1/latest/k8s/c1/ns/{}.json", k.hash()))).unwrap()).unwrap();
+    let ptr: LatestPointer = serde_json::from_slice(&std::fs::read(d.path().join(format!("v1/latest/k8s/c1/ns/{}.json", k.hash()))).unwrap()).unwrap();
     assert!(ptr.watermark.is_none_or(|w| w < fid), "the watermark stays below it: {:?} vs {fid}", ptr.watermark);
     // This build still reads its own records.
     let v = s.runs(&k, 10).await.unwrap();
@@ -491,10 +481,7 @@ impl object_store::ObjectStore for Hooked {
     ) -> futures::stream::BoxStream<'static, object_store::Result<object_store::path::Path>> {
         self.inner.delete_stream(locations)
     }
-    fn list(
-        &self,
-        prefix: Option<&object_store::path::Path>,
-    ) -> futures::stream::BoxStream<'static, object_store::Result<object_store::ObjectMeta>> {
+    fn list(&self, prefix: Option<&object_store::path::Path>) -> futures::stream::BoxStream<'static, object_store::Result<object_store::ObjectMeta>> {
         if prefix.is_some_and(|p| p.as_ref().starts_with(&self.prefix))
             && let Some(h) = self.hook.lock().unwrap().take()
         {
@@ -505,12 +492,7 @@ impl object_store::ObjectStore for Hooked {
     async fn list_with_delimiter(&self, prefix: Option<&object_store::path::Path>) -> object_store::Result<object_store::ListResult> {
         self.inner.list_with_delimiter(prefix).await
     }
-    async fn copy_opts(
-        &self,
-        from: &object_store::path::Path,
-        to: &object_store::path::Path,
-        o: object_store::CopyOptions,
-    ) -> object_store::Result<()> {
+    async fn copy_opts(&self, from: &object_store::path::Path, to: &object_store::path::Path, o: object_store::CopyOptions) -> object_store::Result<()> {
         self.inner.copy_opts(from, to, o).await
     }
 }
@@ -535,18 +517,13 @@ async fn compaction_stops_when_its_lease_is_taken_over() {
         let lease = serde_json::json!({
             "v": 1, "holder": "intruder", "acquired_at": now + Duration::days(2), "expires_at": now + Duration::days(30)
         });
-        futures::executor::block_on(m.put(&object_store::path::Path::from("v1/compaction/lease.json"), serde_json::to_vec(&lease).unwrap().into()))
-            .unwrap();
+        futures::executor::block_on(m.put(&object_store::path::Path::from("v1/compaction/lease.json"), serde_json::to_vec(&lease).unwrap().into())).unwrap();
     }));
     let r = s.compact(&CompactOptions::at(now + Duration::days(2))).await;
     assert!(matches!(&r, Err(StoreError::Conflict(m)) if m.contains("lease")), "{r:?}");
-    let left: Vec<_> = futures::TryStreamExt::try_collect::<Vec<_>>(inner.list(Some(&object_store::path::Path::from("v1/runs"))))
-        .await
-        .unwrap();
+    let left: Vec<_> = futures::TryStreamExt::try_collect::<Vec<_>>(inner.list(Some(&object_store::path::Path::from("v1/runs")))).await.unwrap();
     assert_eq!(left.len(), 5, "nothing deleted by a compaction that lost its lease");
-    let snaps: Vec<_> = futures::TryStreamExt::try_collect::<Vec<_>>(inner.list(Some(&object_store::path::Path::from("v1/snapshots"))))
-        .await
-        .unwrap();
+    let snaps: Vec<_> = futures::TryStreamExt::try_collect::<Vec<_>>(inner.list(Some(&object_store::path::Path::from("v1/snapshots")))).await.unwrap();
     assert!(snaps.is_empty(), "no snapshot written");
 }
 
@@ -565,12 +542,7 @@ async fn breaking_a_stale_lock_admits_one_writer() {
         // A crashed writer's lock on the lease, a minute old.
         let lock = d.path().join("v1/compaction/lease.json.lock");
         std::fs::write(&lock, b"{\"holder\":\"dead\"}").unwrap();
-        std::fs::File::options()
-            .write(true)
-            .open(&lock)
-            .unwrap()
-            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
-            .unwrap();
+        std::fs::File::options().write(true).open(&lock).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
         let later = now + Duration::hours(3);
         let barrier = Arc::new(tokio::sync::Barrier::new(24));
         let tasks: Vec<_> = (0..24)
@@ -626,7 +598,9 @@ async fn breaker_trips_layout_and_n_minus_1() {
     let objs = s.breaker_get(&w).await.unwrap();
     assert_eq!(objs.trips.iter().map(|t| t.id).collect::<Vec<_>>(), vec![t0.id, t1.id]);
     // Reset (operator) closes both; the listing sees one scope with both trips and the reset.
-    s.breaker_reset(&rightsizer_core::breaker::Reset { v: 1, scope: w.clone(), at: chrono::DateTime::from_timestamp(1_700_000_100, 0).unwrap(), by: None }).await.unwrap();
+    s.breaker_reset(&rightsizer_core::breaker::Reset { v: 1, scope: w.clone(), at: chrono::DateTime::from_timestamp(1_700_000_100, 0).unwrap(), by: None })
+        .await
+        .unwrap();
     assert!(!s.breaker_get(&w).await.unwrap().is_open());
     let list = s.breaker_list().await.unwrap();
     let (_, o) = list.iter().find(|(sc, _)| sc == &w).unwrap();

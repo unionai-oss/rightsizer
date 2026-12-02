@@ -96,9 +96,7 @@ impl BreakerScope {
         match self {
             BreakerScope::Workload { key } => Some(format!("workload/{}/{}", key.tenant, key.hash())),
             BreakerScope::InputBucket { key, bucket } => Some(format!("bucket/{}/{}/{}", key.tenant, key.hash(), sanitize(bucket))),
-            BreakerScope::EstimatorVersion { id, version } => {
-                Some(format!("estimator/{}/{}", sanitize(id), sanitize(version))).filter(|p| *p != self.path())
-            }
+            BreakerScope::EstimatorVersion { id, version } => Some(format!("estimator/{}/{}", sanitize(id), sanitize(version))).filter(|p| *p != self.path()),
             BreakerScope::Fleet => None,
         }
     }
@@ -280,11 +278,7 @@ pub enum BreakerState {
 pub fn state(objs: &BreakerObjects, shadow_fits_since_trip: u32, recovery_shadow_fits: u32) -> BreakerState {
     let Some(t) = objs.newest_open_trip() else { return BreakerState::Closed };
     let workload = matches!(t.scope, BreakerScope::Workload { .. } | BreakerScope::InputBucket { .. });
-    if workload && t.reason != TripReason::Manual && shadow_fits_since_trip >= recovery_shadow_fits {
-        BreakerState::HalfOpen
-    } else {
-        BreakerState::Open
-    }
+    if workload && t.reason != TripReason::Manual && shadow_fits_since_trip >= recovery_shadow_fits { BreakerState::HalfOpen } else { BreakerState::Open }
 }
 
 /// The fleet control object (`{prefix}/v1/control/mode.json`).
@@ -509,7 +503,14 @@ mod tests {
         WorkloadKey::parse("k8s://c/ns/job/x").unwrap()
     }
     fn trip(at: i64) -> Trip {
-        Trip { v: 1, id: Ulid::from_parts(at as u64, 0), scope: BreakerScope::Workload { key: key() }, at: t(at), reason: TripReason::UnrecoveredFailure, detail: None }
+        Trip {
+            v: 1,
+            id: Ulid::from_parts(at as u64, 0),
+            scope: BreakerScope::Workload { key: key() },
+            at: t(at),
+            reason: TripReason::UnrecoveredFailure,
+            detail: None,
+        }
     }
 
     #[test]

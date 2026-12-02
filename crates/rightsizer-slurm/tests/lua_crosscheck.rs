@@ -26,7 +26,13 @@ fn job_desc(r: &JobDescResources, account: &str, script: &str) -> Value {
             j[k] = json!(v);
         }
     }
-    for (k, v) in [("tres_per_node", &r.tres_per_node), ("tres_per_job", &r.tres_per_job), ("tres_per_task", &r.tres_per_task), ("tres_per_socket", &r.tres_per_socket), ("mem_per_tres", &r.mem_per_tres)] {
+    for (k, v) in [
+        ("tres_per_node", &r.tres_per_node),
+        ("tres_per_job", &r.tres_per_job),
+        ("tres_per_task", &r.tres_per_task),
+        ("tres_per_socket", &r.tres_per_socket),
+        ("mem_per_tres", &r.mem_per_tres),
+    ] {
         if let Some(v) = v {
             j[k] = json!(v);
         }
@@ -68,7 +74,14 @@ fn rust_signs_lua_verifies() {
         let res = job_desc_resources(&job.components[0]);
         let s = job.script.clone().unwrap();
         let t = ring
-            .sign(&TokenClaims { uid: 1000, account: "mlteam".into(), script_sha256: script_sha256(s.as_bytes()), resources: res.clone(), decision_id: id, expiry: 1_900_000_000 })
+            .sign(&TokenClaims {
+                uid: 1000,
+                account: "mlteam".into(),
+                script_sha256: script_sha256(s.as_bytes()),
+                resources: res.clone(),
+                decision_id: id,
+                expiry: 1_900_000_000,
+            })
             .unwrap();
         let mut add = |name: String, jd: Value, uid: u32, ok: bool| {
             want.push(format!("{name} rightsizer:{id}:{}", if ok { "verified" } else { "user" }));
@@ -131,8 +144,8 @@ fn fuzz_canonical_and_mac_agree_with_lua() {
         (seed % n as u64) as usize
     };
     const PIECES: &[&str] = &[
-        "gres/", "gres:", "license/", "license:", "gpu", "GPU", "a100", "h100", "shard", "mps", "cpu", "mem", "node", "billing", "energy", "fs/disk", "bb/x", ":", ":", "=", ",", ",", " ", "1",
-        "2", "8", "16", "4096", "10k", "2m", "3G", "7t", "1p", "x", "-", "_", ".", "/", "Gres/", "CPU=4",
+        "gres/", "gres:", "license/", "license:", "gpu", "GPU", "a100", "h100", "shard", "mps", "cpu", "mem", "node", "billing", "energy", "fs/disk", "bb/x",
+        ":", ":", "=", ",", ",", " ", "1", "2", "8", "16", "4096", "10k", "2m", "3G", "7t", "1p", "x", "-", "_", ".", "/", "Gres/", "CPU=4",
     ];
     let tres = |r: &mut dyn FnMut(usize) -> usize| -> Option<String> {
         if r(4) == 0 {
@@ -173,7 +186,14 @@ fn fuzz_canonical_and_mac_agree_with_lua() {
         let script = format!("#!/bin/sh\necho {i}\n");
         let account = ["mlteam", "MLTeam", "", "a.b-c_d"][rnd(4)];
         let token = ring
-            .sign(&TokenClaims { uid: 1000 + i, account: account.into(), script_sha256: script_sha256(script.as_bytes()), resources: res.clone(), decision_id: id, expiry: 1_900_000_000 })
+            .sign(&TokenClaims {
+                uid: 1000 + i,
+                account: account.into(),
+                script_sha256: script_sha256(script.as_bytes()),
+                resources: res.clone(),
+                decision_id: id,
+                expiry: 1_900_000_000,
+            })
             .unwrap();
         // job_desc as Lua sees it: unset numbers nil (memory) or sentinels.
         let mut jd = json!({"account": account, "script": script});
@@ -183,7 +203,13 @@ fn fuzz_canonical_and_mac_agree_with_lua() {
             }
         }
         jd["cpus_per_task"] = json!(res.cpus_per_task.unwrap_or(65534) as f64);
-        for (k, v) in [("tres_per_node", &res.tres_per_node), ("tres_per_job", &res.tres_per_job), ("tres_per_task", &res.tres_per_task), ("tres_per_socket", &res.tres_per_socket), ("mem_per_tres", &res.mem_per_tres)] {
+        for (k, v) in [
+            ("tres_per_node", &res.tres_per_node),
+            ("tres_per_job", &res.tres_per_job),
+            ("tres_per_task", &res.tres_per_task),
+            ("tres_per_socket", &res.tres_per_socket),
+            ("mem_per_tres", &res.mem_per_tres),
+        ] {
             if let Some(v) = v {
                 jd[k] = json!(v);
             }

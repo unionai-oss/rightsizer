@@ -67,7 +67,13 @@ fn context(gpu: bool) -> WorkloadContext {
 }
 
 fn estimate(gpu: bool) -> Estimate {
-    let mut e = Estimate::empty(Provenance { estimator: "rules-sized".into(), version: "1".into(), grid: "rs-grid-v1".into(), features: "features-v1".into(), latency_ms: 1 });
+    let mut e = Estimate::empty(Provenance {
+        estimator: "rules-sized".into(),
+        version: "1".into(),
+        grid: "rs-grid-v1".into(),
+        features: "features-v1".into(),
+        latency_ms: 1,
+    });
     e.memory = Some(AxisEstimate::Quantiles { q: vec![(0.1, 14.0 * GIB), (0.5, 20.0 * GIB), (0.9, 27.0 * GIB), (0.99, 33.0 * GIB)] });
     e.cpu_mean = Some(AxisEstimate::Quantiles { q: vec![(0.1, 2.0), (0.5, 3.5), (0.9, 5.0)] });
     e.duration_s = Some(AxisEstimate::Point { value: 1900.0 });

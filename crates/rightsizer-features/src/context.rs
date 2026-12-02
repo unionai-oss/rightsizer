@@ -82,28 +82,12 @@ pub async fn build_context_with(
     let inputs = read_inputs_truncated(&seed.inputs, resolver, &opts, WorkloadContext::MAX_INPUTS).await;
 
     history.retain(|r| r.key == key);
-    history.sort_by(|a, b| {
-        b.started_at
-            .cmp(&a.started_at)
-            .then_with(|| b.invocation_id.cmp(&a.invocation_id))
-            .then_with(|| b.attempt.cmp(&a.attempt))
-    });
+    history.sort_by(|a, b| b.started_at.cmp(&a.started_at).then_with(|| b.invocation_id.cmp(&a.invocation_id)).then_with(|| b.attempt.cmp(&a.attempt)));
 
     let mut all_labels = seed.labels.clone();
     all_labels.extend(labels.iter().map(|(k, v)| (k.clone(), v.clone())));
 
-    let mut ctx = WorkloadContext {
-        v: 1,
-        key,
-        unit,
-        platform,
-        code,
-        inputs,
-        manifest,
-        prior,
-        history,
-        labels: privacy.allow_labels(&all_labels),
-    };
+    let mut ctx = WorkloadContext { v: 1, key, unit, platform, code, inputs, manifest, prior, history, labels: privacy.allow_labels(&all_labels) };
     canonical_inputs(&mut ctx.inputs);
     ctx.canonicalize(privacy.history_limit);
     ctx

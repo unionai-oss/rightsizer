@@ -116,11 +116,7 @@ pub fn normalize(source: &str, language: Language) -> String {
         }
         Language::Yaml => normalize_yaml(source),
         Language::Other => {
-            let kept: Vec<String> = source
-                .lines()
-                .map(collapse_ws)
-                .filter(|t| !t.is_empty() && !t.starts_with('#') && !t.starts_with("//"))
-                .collect();
+            let kept: Vec<String> = source.lines().map(collapse_ws).filter(|t| !t.is_empty() && !t.starts_with('#') && !t.starts_with("//")).collect();
             kept.join("\n")
         }
     }
@@ -217,8 +213,7 @@ fn strip_hash_comments(src: &str, python: bool) -> String {
 }
 
 /// Resource keyword arguments whose values are masked in Python calls.
-const PY_RESOURCE_KWARGS: [&str; 11] =
-    ["cpu", "cpus", "memory", "mem", "gpu", "gpus", "num_cpus", "num_gpus", "ephemeral_storage", "accelerator", "shm"];
+const PY_RESOURCE_KWARGS: [&str; 11] = ["cpu", "cpus", "memory", "mem", "gpu", "gpus", "num_cpus", "num_gpus", "ephemeral_storage", "accelerator", "shm"];
 
 /// Mask `Resources(...)` argument lists and resource keyword values inside
 /// calls, string-aware.
@@ -252,12 +247,7 @@ fn mask_python_resources(text: &str) -> String {
                 i = close;
                 continue;
             }
-            if depth > 0
-                && PY_RESOURCE_KWARGS.contains(&ident.as_str())
-                && k < n
-                && b[k] == '='
-                && (k + 1 >= n || b[k + 1] != '=')
-            {
+            if depth > 0 && PY_RESOURCE_KWARGS.contains(&ident.as_str()) && k < n && b[k] == '=' && (k + 1 >= n || b[k + 1] != '=') {
                 // Skip the value up to `,` or the closing bracket at this depth.
                 let mut m = k + 1;
                 let mut d = 0usize;
@@ -360,8 +350,7 @@ fn strip_shell_resource_options(line: &str) -> String {
     let words: Vec<&str> = line.split(' ').filter(|w| !w.is_empty()).collect();
     let launcher = words.iter().position(|w| matches!(*w, "srun" | "sbatch" | "salloc"));
     let Some(start) = launcher else { return words.join(" ") };
-    const LONG: [&str; 9] =
-        ["--mem", "--mem-per-cpu", "--mem-per-gpu", "--cpus-per-task", "--gres", "--gpus", "--gpus-per-node", "--gpus-per-task", "--time"];
+    const LONG: [&str; 9] = ["--mem", "--mem-per-cpu", "--mem-per-gpu", "--cpus-per-task", "--gres", "--gpus", "--gpus-per-node", "--gpus-per-task", "--time"];
     const SHORT: [&str; 3] = ["-c", "-t", "-G"];
     let mut out: Vec<&str> = words[..=start].to_vec();
     let mut i = start + 1;

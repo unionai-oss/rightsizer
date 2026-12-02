@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use rightsizer_core::{
-    AcceleratorId, Axis, AxisSet, CodeInfo, CodeRef, Constraints, ContextSeed, GroupId, Hold, HoldReason, InputRef, ManifestFeatures,
-    Prior, ResourceSpec, ScalarValue, Tenant, UnitId,
+    AcceleratorId, Axis, AxisSet, CodeInfo, CodeRef, Constraints, ContextSeed, GroupId, Hold, HoldReason, InputRef, ManifestFeatures, Prior, ResourceSpec,
+    ScalarValue, Tenant, UnitId,
 };
 use rightsizer_plugin::{AcceleratorMap, Extracted, PluginError, Result, SkipReason, Unit};
 use serde_json::Value;
@@ -16,9 +16,9 @@ use crate::keys;
 use crate::limitrange::{self, LimitRanges};
 use crate::mode;
 use crate::objects::{self, ContainerRef, Kind, Role, Site, Workload};
-use crate::segs;
 use crate::prior::{self, SignedPrior, SigningKeys};
 use crate::resources;
+use crate::segs;
 use crate::settings::K8sSettings;
 
 /// `rightsizer.io/decision-id`.
@@ -182,7 +182,11 @@ pub fn distributed_markers(c: &Value) -> (Vec<String>, Option<String>) {
 fn decision_marker(c: &Value) -> Option<Option<String>> {
     for e in c.get("env").and_then(Value::as_array).into_iter().flatten() {
         if e.get("name").and_then(Value::as_str) == Some(ENV_DECISION) {
-            let id = e.get("value").and_then(Value::as_str).and_then(|v| serde_json::from_str::<Value>(v).ok()).and_then(|j| j.get("decision_id").and_then(Value::as_str).map(str::to_string));
+            let id = e
+                .get("value")
+                .and_then(Value::as_str)
+                .and_then(|v| serde_json::from_str::<Value>(v).ok())
+                .and_then(|j| j.get("decision_id").and_then(Value::as_str).map(str::to_string));
             return Some(id);
         }
     }
@@ -500,7 +504,9 @@ pub fn extract_object(v: &Value, doc: Option<usize>, cx: &ExtractCtx<'_>) -> Res
             let mut init_cpu = 0u64;
             let mut init_mem = 0u64;
             for c in cs.iter().filter(|c| c.role == Role::Init) {
-                if let Ok(t) = resources::container_totals(spec.get(c.list).and_then(|l| l.get(c.index)).and_then(|x| x.get("resources")), resources::Side::Requests) {
+                if let Ok(t) =
+                    resources::container_totals(spec.get(c.list).and_then(|l| l.get(c.index)).and_then(|x| x.get("resources")), resources::Side::Requests)
+                {
                     init_cpu = init_cpu.max(t.cpu);
                     init_mem = init_mem.max(t.memory);
                 }
@@ -514,9 +520,12 @@ pub fn extract_object(v: &Value, doc: Option<usize>, cx: &ExtractCtx<'_>) -> Res
             if let Some(sel) = crate::gpu::selector_of(spec) {
                 extra.insert("gpu_selector".into(), ScalarValue::Str(format!("{}={}", sel.label, sel.value)));
             }
-            let gpu_tol = spec.get("tolerations").and_then(Value::as_array).into_iter().flatten().any(|t| {
-                t.get("key").and_then(Value::as_str).is_some_and(|k| k.contains("gpu") || k.contains("tpu"))
-            });
+            let gpu_tol = spec
+                .get("tolerations")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(|t| t.get("key").and_then(Value::as_str).is_some_and(|k| k.contains("gpu") || k.contains("tpu")));
             if gpu_tol {
                 extra.insert("gpu_toleration".into(), ScalarValue::Bool(true));
             }
@@ -544,12 +553,17 @@ pub fn extract_object(v: &Value, doc: Option<usize>, cx: &ExtractCtx<'_>) -> Res
                         }
                     }
                 }
-                extra.insert("role".into(), ScalarValue::Str(match c.role {
-                    Role::Init => "init",
-                    Role::Sidecar => "sidecar",
-                    Role::App => "app",
-                }
-                .into()));
+                extra.insert(
+                    "role".into(),
+                    ScalarValue::Str(
+                        match c.role {
+                            Role::Init => "init",
+                            Role::Sidecar => "sidecar",
+                            Role::App => "app",
+                        }
+                        .into(),
+                    ),
+                );
             }
             // KubeRay params.
             if let Some(rg) = &site.ray
@@ -571,7 +585,9 @@ pub fn extract_object(v: &Value, doc: Option<usize>, cx: &ExtractCtx<'_>) -> Res
         if code.is_none()
             && let Some(spec) = site_spec
         {
-            code = Some(CodeRef::Info { info: CodeInfo { digest: code_digest(&serde_json::json!({"containers": spec.get("containers")})), tokens: vec![], source: None } });
+            code = Some(CodeRef::Info {
+                info: CodeInfo { digest: code_digest(&serde_json::json!({"containers": spec.get("containers")})), tokens: vec![], source: None },
+            });
         }
         let template_ann = site.map(|s| objects::string_map(v, &format!("{}/annotations", pointer(&s.meta_path)))).unwrap_or_default();
         if let Some(cm) = annotations.get(CODE_CONFIGMAP).or_else(|| template_ann.get(CODE_CONFIGMAP)) {

@@ -51,8 +51,8 @@ use object_store::path::Path;
 use object_store::{ObjectStore, ObjectStoreExt};
 use rightsizer_core::{ColumnsInfo, InputFormat, InputMeta, InputRef, ScalarValue};
 
-pub use crate::store::{DefaultResolver, StoreResolver};
 use crate::ssrf::SsrfGuard;
+pub use crate::store::{DefaultResolver, StoreResolver};
 use crate::{FeatureError, ReadBudget};
 pub use cache::{HF_METADATA_TTL, METADATA_CACHE_CAPACITY, clear_metadata_cache, metadata_cache_len};
 
@@ -140,8 +140,7 @@ pub async fn read_inputs_truncated(refs: &[InputRef], resolver: &dyn StoreResolv
     let all: Vec<usize> = (0..refs.len()).collect();
     let selected: Vec<usize> = if refs.len() > max {
         run_reads(refs, &all, &slots, resolver, opts, Mode::SizeOnly, deadline).await;
-        let mut order: Vec<(usize, Option<u64>, String)> =
-            all.iter().map(|&i| (i, lock(&slots[i]).bytes, refs[i].name.clone())).collect();
+        let mut order: Vec<(usize, Option<u64>, String)> = all.iter().map(|&i| (i, lock(&slots[i]).bytes, refs[i].name.clone())).collect();
         order.sort_by(|a, b| b.1.unwrap_or(0).cmp(&a.1.unwrap_or(0)).then_with(|| a.2.cmp(&b.2)));
         order.into_iter().take(max).map(|x| x.0).collect()
     } else {
@@ -322,14 +321,7 @@ impl<'a> Fetch<'a> {
     }
 }
 
-async fn read_one(
-    r: &InputRef,
-    uri: &str,
-    slot: &Slot,
-    resolver: &dyn StoreResolver,
-    opts: &ReadOptions,
-    mode: Mode,
-) -> Result<(), FeatureError> {
+async fn read_one(r: &InputRef, uri: &str, slot: &Slot, resolver: &dyn StoreResolver, opts: &ReadOptions, mode: Mode) -> Result<(), FeatureError> {
     {
         let m = lock(slot);
         if mode == Mode::Full && m.format == InputFormat::Dir && m.bytes.is_some() && m.shape.is_some() {
@@ -511,10 +503,5 @@ async fn list_dir(store: &dyn ObjectStore, path: &Path, max: usize) -> Result<Ex
     if n == 0 && !truncated {
         return Err(FeatureError::Malformed { format: "dir", message: "empty or missing".into() });
     }
-    Ok(Extracted {
-        format: Some(InputFormat::Dir),
-        bytes: (!truncated).then_some(total),
-        shape: (!truncated).then(|| vec![n]),
-        ..Extracted::default()
-    })
+    Ok(Extracted { format: Some(InputFormat::Dir), bytes: (!truncated).then_some(total), shape: (!truncated).then(|| vec![n]), ..Extracted::default() })
 }

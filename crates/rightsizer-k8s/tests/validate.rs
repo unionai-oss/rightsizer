@@ -167,12 +167,16 @@ fn kueue_settings(borrow: Option<&str>) -> K8sSettings {
         cluster_queues: vec![json!({"kind": "ClusterQueue", "metadata": {"name": "cq-a"}, "spec": {"cohort": "research", "resourceGroups": [
             {"coveredResources": ["cpu", "memory", "nvidia.com/gpu"], "flavors": [{"name": "h100", "resources": [
                 cpu, {"name": "memory", "nominalQuota": "20000Gi", "borrowingLimit": "0"}, {"name": "nvidia.com/gpu", "nominalQuota": 64, "borrowingLimit": 0}]}]}]}})],
-        resource_flavors: vec![json!({"kind": "ResourceFlavor", "metadata": {"name": "h100"}, "spec": {"nodeLabels": {"cloud.google.com/gke-accelerator": "nvidia-h100-80gb"}}})],
-        nodes: vec![json!({"kind": "Node", "metadata": {"name": "gpu-1", "labels": {"cloud.google.com/gke-accelerator": "nvidia-h100-80gb", "node.kubernetes.io/instance-type": "a3-highgpu-8g"}},
+        resource_flavors: vec![
+            json!({"kind": "ResourceFlavor", "metadata": {"name": "h100"}, "spec": {"nodeLabels": {"cloud.google.com/gke-accelerator": "nvidia-h100-80gb"}}}),
+        ],
+        nodes: vec![
+            json!({"kind": "Node", "metadata": {"name": "gpu-1", "labels": {"cloud.google.com/gke-accelerator": "nvidia-h100-80gb", "node.kubernetes.io/instance-type": "a3-highgpu-8g"}},
                           "status": {"allocatable": {"cpu": "206", "memory": "1800Gi", "nvidia.com/gpu": "8"}}}),
-                    json!({"kind": "Node", "metadata": {"name": "cpu-1", "labels": {}}, "status": {"allocatable": {"cpu": "16", "memory": "64Gi"}}}),
-                    json!({"kind": "Node", "metadata": {"name": "b200-1", "labels": {"cloud.google.com/gke-accelerator": "nvidia-b200"}},
-                          "status": {"allocatable": {"cpu": "220", "memory": "3900Gi", "nvidia.com/gpu": "8"}}})],
+            json!({"kind": "Node", "metadata": {"name": "cpu-1", "labels": {}}, "status": {"allocatable": {"cpu": "16", "memory": "64Gi"}}}),
+            json!({"kind": "Node", "metadata": {"name": "b200-1", "labels": {"cloud.google.com/gke-accelerator": "nvidia-b200"}},
+                          "status": {"allocatable": {"cpu": "220", "memory": "3900Gi", "nvidia.com/gpu": "8"}}}),
+        ],
         ..settings()
     }
 }
@@ -198,8 +202,17 @@ fn rejects_kueue_nominal_and_flavor_shape() {
 #[test]
 fn rejects_unschedulable_increase_only() {
     let s = K8sSettings {
-        shapes: vec![NodeShape { name: Some("m6i.4xlarge".into()), cpu: MilliCpu(15_800), memory: Bytes::gib(60), gpu: None, price_per_hour: 0.768, host_per_gpu: None }],
-        runtime_classes: vec![json!({"kind": "RuntimeClass", "metadata": {"name": "kata"}, "handler": "kata", "overhead": {"podFixed": {"cpu": "250m", "memory": "160Mi"}}})],
+        shapes: vec![NodeShape {
+            name: Some("m6i.4xlarge".into()),
+            cpu: MilliCpu(15_800),
+            memory: Bytes::gib(60),
+            gpu: None,
+            price_per_hour: 0.768,
+            host_per_gpu: None,
+        }],
+        runtime_classes: vec![
+            json!({"kind": "RuntimeClass", "metadata": {"name": "kata"}, "handler": "kata", "overhead": {"podFixed": {"cpu": "250m", "memory": "160Mi"}}}),
+        ],
         ..settings()
     };
     let n = job_admission();
@@ -242,8 +255,11 @@ fn finalize_normalizes_before_the_decision_is_final() {
     let a = K8sAdapter::new(nb.clone()).with_keys(keys());
     let env = nb.to_env(None);
     // A reduction Autopilot would undo is held at the prior.
-    let small = admission(json!({"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "tiny"}, "spec": {"containers": [
-        {"name": "c", "image": "x", "resources": {"requests": {"cpu": "250m", "memory": "1Gi"}}}]}}), "ml");
+    let small = admission(
+        json!({"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "tiny"}, "spec": {"containers": [
+        {"name": "c", "image": "x", "resources": {"requests": {"cpu": "250m", "memory": "1Gi"}}}]}}),
+        "ml",
+    );
     let f = a.finalize(&small, &[decision("spec.containers[c]", Some(100), Some(1024))], &env).unwrap();
     assert_eq!(f[0].spec.requests.cpu, Some(MilliCpu(250)));
     assert!(f[0].holds.iter().any(|h| h.axis == Axis::Cpu && h.reason == HoldReason::Platform));
@@ -258,9 +274,12 @@ fn finalize_normalizes_before_the_decision_is_final() {
     let p = a.render_with(&n, &RenderRequest::enforce(&d)).unwrap().patch;
     assert_eq!(a.validate_at(&n, &p, &env, t0()), Ok(()));
     // An increase above a GPU pod's maximum is held.
-    let gpu = admission(json!({"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "g"}, "spec": {
+    let gpu = admission(
+        json!({"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "g"}, "spec": {
         "nodeSelector": {"cloud.google.com/gke-accelerator": "nvidia-tesla-a100"},
-        "containers": [{"name": "c", "image": "x", "resources": {"requests": {"cpu": "8", "memory": "40Gi"}, "limits": {"cpu": "8", "memory": "40Gi", "nvidia.com/gpu": 1}}}]}}), "ml");
+        "containers": [{"name": "c", "image": "x", "resources": {"requests": {"cpu": "8", "memory": "40Gi"}, "limits": {"cpu": "8", "memory": "40Gi", "nvidia.com/gpu": 1}}}]}}),
+        "ml",
+    );
     let f = a.finalize(&gpu, &[decision("spec.containers[c]", Some(12_000), Some(40 * 1024))], &env).unwrap();
     assert_eq!(f[0].spec.requests.cpu, Some(MilliCpu(8000)));
     assert!(f[0].holds.iter().any(|h| h.axis == Axis::Cpu));

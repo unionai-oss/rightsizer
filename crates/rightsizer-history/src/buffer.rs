@@ -184,7 +184,6 @@ impl BufferedWriter {
         }
     }
 
-
     async fn write(&self, p: &Pending) -> Result<PutOutcome, StoreError> {
         match p {
             Pending::Run(r) => self.store.put_run(r).await,

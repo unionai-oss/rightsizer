@@ -218,9 +218,7 @@ pub fn censored_max(obs: impl IntoIterator<Item = Obs>, res: Resource, bump: &Bu
         let (v, lower, bumped) = if o.is_lower_bound() { (bump.apply(o.value, res), o.value, true) } else { (o.value, 0.0, false) };
         out = Some(match out {
             None => CensoredMax { center: v, lower, bumped },
-            Some(c) => {
-                CensoredMax { center: c.center.max(v), lower: c.lower.max(lower), bumped: if v > c.center { bumped } else { c.bumped } }
-            }
+            Some(c) => CensoredMax { center: c.center.max(v), lower: c.lower.max(lower), bumped: if v > c.center { bumped } else { c.bumped } },
         });
     }
     out
@@ -296,12 +294,7 @@ pub fn t_peak_median(history: &[&RunRecord]) -> Option<f32> {
 /// The records to learn from: learnable ones, restricted to the context's
 /// code digest when any record has it (SPEC §8.5: same digest preferred).
 /// Newest first, at most `k`.
-pub fn prefer_same_digest<'a>(
-    history: &'a [RunRecord],
-    digest: Option<&str>,
-    k: usize,
-    has_data: impl Fn(&RunRecord) -> bool,
-) -> Vec<&'a RunRecord> {
+pub fn prefer_same_digest<'a>(history: &'a [RunRecord], digest: Option<&str>, k: usize, has_data: impl Fn(&RunRecord) -> bool) -> Vec<&'a RunRecord> {
     let usable: Vec<&RunRecord> = history.iter().filter(|r| learnable(r) && has_data(r)).collect();
     let same: Vec<&RunRecord> = match digest {
         Some(d) => usable.iter().copied().filter(|r| r.code_digest.as_deref() == Some(d)).collect(),

@@ -253,13 +253,7 @@ pub struct Rig {
 pub async fn rig_with(config: Config, est: Arc<dyn Estimator>, fixed: Arc<Fixed>, durable: bool) -> Rig {
     let store = Arc::new(Flaky { durable, ..Flaky::new() });
     let clock = Arc::new(ManualClock::new(t0()));
-    let engine = Engine::builder(config)
-        .store(store.clone())
-        .chain(EstimatorChain::new(vec![est]))
-        .clock(clock.clone())
-        .build()
-        .await
-        .unwrap();
+    let engine = Engine::builder(config).store(store.clone()).chain(EstimatorChain::new(vec![est])).clock(clock.clone()).build().await.unwrap();
     Rig { engine, store, clock, fixed }
 }
 

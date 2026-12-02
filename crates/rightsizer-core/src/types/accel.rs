@@ -173,10 +173,7 @@ impl FromStr for AcceleratorId {
     type Err = TypeError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let t = s.trim();
-        AcceleratorId::ALL
-            .into_iter()
-            .find(|a| a.as_str().eq_ignore_ascii_case(t))
-            .ok_or_else(|| TypeError::UnknownAccelerator(s.to_string()))
+        AcceleratorId::ALL.into_iter().find(|a| a.as_str().eq_ignore_ascii_case(t)).ok_or_else(|| TypeError::UnknownAccelerator(s.to_string()))
     }
 }
 

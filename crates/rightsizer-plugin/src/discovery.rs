@@ -208,7 +208,12 @@ pub fn discover(config: &BTreeMap<String, PluginConfig>, mode: Mode, path_var: O
         if pin_ok == Some(false) {
             refused.push(Refused {
                 kind: kind.clone(),
-                reason: format!("{}: sha256 mismatch (pinned {}, found {})", path.display(), c.sha256.clone().unwrap_or_default(), sha256.clone().unwrap_or_default()),
+                reason: format!(
+                    "{}: sha256 mismatch (pinned {}, found {})",
+                    path.display(),
+                    c.sha256.clone().unwrap_or_default(),
+                    sha256.clone().unwrap_or_default()
+                ),
             });
             found.remove(kind);
             continue;

@@ -18,25 +18,17 @@ use std::collections::HashMap;
 
 use ulid::Ulid;
 
-use crate::constraints::{
-    Bounds, ConstraintParams, apply_limits, bounds, structural_holds, trust_region_min_grid, trust_region_min_ratio,
-    whole_cpu_required,
-};
-use crate::cost::{
-    Candidate, CandidateCost, CostInputs, CostModel, CostParams, LadderPlan, MemoryStepper, busiest_device_need,
-    gpu_fail_prob,
-};
+use crate::constraints::{Bounds, ConstraintParams, apply_limits, bounds, structural_holds, trust_region_min_grid, trust_region_min_ratio, whole_cpu_required};
+use crate::cost::{Candidate, CandidateCost, CostInputs, CostModel, CostParams, LadderPlan, MemoryStepper, busiest_device_need, gpu_fail_prob};
 use crate::digest::context_digest;
 use crate::grid::{Grid, GridAxis, covering};
 use crate::normalize::{Normalized, normalize};
-use crate::safety::{
-    S3Params, final_floor, ladder_counts, s3a_ladder, s3b_evidence, s3b_gpu_evidence,
-};
+use crate::safety::{S3Params, final_floor, ladder_counts, s3a_ladder, s3b_evidence, s3b_gpu_evidence};
 use crate::stats::SplitMix64;
 use crate::types::{
-    AcceleratorId, Advisory, AttemptContext, Axis, Bytes, Combo, Constraints, Decision, DecisionSource, Estimate,
-    EstimateKind, GpuShape, GroupId, Hold, HoldReason, MilliCpu, Mode, ParallelismMode, PlatformState, Prior,
-    PriorReason, Requests, RequestModel, ResourceSpec, RiskProfile, Shape, SnapFn, WorkloadContext,
+    AcceleratorId, Advisory, AttemptContext, Axis, Bytes, Combo, Constraints, Decision, DecisionSource, Estimate, EstimateKind, GpuShape, GroupId, Hold,
+    HoldReason, MilliCpu, Mode, ParallelismMode, PlatformState, Prior, PriorReason, RequestModel, Requests, ResourceSpec, RiskProfile, Shape, SnapFn,
+    WorkloadContext,
 };
 use crate::units::{format_k8s_bytes, format_k8s_cpu};
 
@@ -450,12 +442,10 @@ impl MemoryStepper for Space<'_> {
                 Some((c, m)) => Candidate { memory: Some(m), effective_memory: m, cpu: Some(c), ..from.clone() },
                 None => from.clone(),
             },
-            SpaceKind::Catalog => {
-                match self.cheapest_covering(at_least, from.cpu, from.gpu).or_else(|| self.largest_compatible(from.gpu)) {
-                    Some(i) => self.shape_candidate(i),
-                    None => from.clone(),
-                }
-            }
+            SpaceKind::Catalog => match self.cheapest_covering(at_least, from.cpu, from.gpu).or_else(|| self.largest_compatible(from.gpu)) {
+                Some(i) => self.shape_candidate(i),
+                None => from.clone(),
+            },
             SpaceKind::Snap => {
                 let ask = snap_grid(at_least);
                 match self.snap_ro(ask, from.cpu, from.gpu) {
@@ -531,10 +521,8 @@ pub fn decide(input: &DecisionInput) -> Decision {
         Ok(n) => n,
         Err(e) => return prior_decision(input, PriorReason::InvalidEstimate, Some(e.to_string())),
     };
-    let source = input.source.clone().unwrap_or_else(|| DecisionSource::Estimator {
-        id: est.provenance.estimator.clone(),
-        version: est.provenance.version.clone(),
-    });
+    let source =
+        input.source.clone().unwrap_or_else(|| DecisionSource::Estimator { id: est.provenance.estimator.clone(), version: est.provenance.version.clone() });
     if est.provenance.estimator == "prior" {
         // The `prior` estimator (the tuner's `static` arm) keeps the prior.
         let mut d = prior_decision(input, PriorReason::Insufficient, None);
@@ -669,9 +657,7 @@ impl<'a, 'b> Decider<'a, 'b> {
         // size-scaled floor is measured history, and a recommendation below
         // it is one that history shows failing (`rsz suggest` would write it).
         let rec_floor = b.mem_floor.filter(|_| !mem_fixed_rec).unwrap_or(Bytes(0));
-        rec_cands.retain(|c| {
-            within_hard(c, mem_fixed_rec, matches!(rec_cpu, Choice::Fixed(_))) && whole_ok(c) && c.effective_memory >= rec_floor
-        });
+        rec_cands.retain(|c| within_hard(c, mem_fixed_rec, matches!(rec_cpu, Choice::Fixed(_))) && whole_ok(c) && c.effective_memory >= rec_floor);
 
         // ── S3 inputs ─────────────────────────────────────────────────────
         let platform = &ctx.platform;
@@ -745,10 +731,7 @@ impl<'a, 'b> Decider<'a, 'b> {
                 .min()
                 .unwrap_or(was);
             let gpu_trust_min = trust_region_min_ratio(gpu_anchor, cp.max_step_down);
-            p.reductions_blocked.is_none()
-                && p.can_classify
-                && have >= gpu_trust_min
-                && s3b_gpu_evidence(history, code_digest, b_now, have, &s3p).ok
+            p.reductions_blocked.is_none() && p.can_classify && have >= gpu_trust_min && s3b_gpu_evidence(history, code_digest, b_now, have, &s3p).ok
         };
         let mut excluded: Vec<(Candidate, HoldReason, String)> = Vec::new();
         app_cands.retain(|c| {
@@ -913,13 +896,7 @@ impl<'a, 'b> Decider<'a, 'b> {
 
         // ── specs ─────────────────────────────────────────────────────────
         let spec_of = |c: &Candidate| {
-            let requests = Requests {
-                cpu: c.cpu,
-                memory: c.memory,
-                gpu: c.gpu,
-                ephemeral_storage: pr.ephemeral_storage,
-                shm: pr.shm,
-            };
+            let requests = Requests { cpu: c.cpu, memory: c.memory, gpu: c.gpu, ephemeral_storage: pr.ephemeral_storage, shm: pr.shm };
             ResourceSpec { limits: apply_limits(prior, &requests), requests }
         };
         let rec = &all[rec_best];
@@ -1017,7 +994,13 @@ impl<'a, 'b> Decider<'a, 'b> {
         ));
         explanation.push(format!(
             "S3: ladder {}; risk oom×{} delay×{} neighbour×{}",
-            if s3a { "counts" } else if ladder.is_some() { "does not reach the final floor" } else { "none" },
+            if s3a {
+                "counts"
+            } else if ladder.is_some() {
+                "does not reach the final floor"
+            } else {
+                "none"
+            },
             risk.penalties().oom_penalty,
             risk.penalties().delay_penalty,
             risk.penalties().neighbour_penalty
@@ -1025,13 +1008,7 @@ impl<'a, 'b> Decider<'a, 'b> {
         let rc = &costs[rec_best];
         let ac = &costs[app_best];
         let pc = &costs[prior_idx];
-        explanation.push(format!(
-            "recommended memory {} cpu {}: expected ${:.4}, p_fail {:.3}",
-            fmt_b(rec.memory),
-            fmt_c(rec.cpu),
-            rc.expected,
-            rc.p_fail
-        ));
+        explanation.push(format!("recommended memory {} cpu {}: expected ${:.4}, p_fail {:.3}", fmt_b(rec.memory), fmt_c(rec.cpu), rc.expected, rc.p_fail));
         explanation.push(format!(
             "applied memory {} cpu {}: expected ${:.4}, p_fail {:.3} (prior memory {} cpu {}: expected ${:.4}, p_fail {:.3})",
             fmt_b(app.memory),

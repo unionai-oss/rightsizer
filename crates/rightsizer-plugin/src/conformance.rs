@@ -85,7 +85,8 @@ struct InvalidFile {
 }
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> =
+        std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
     v.sort();
     v
 }
@@ -185,7 +186,9 @@ fn pointer_parent<'a>(root: &'a mut Value, path: &str) -> std::result::Result<(&
     for s in segs {
         cur = match cur {
             Value::Object(m) => m.get_mut(&s).ok_or_else(|| format!("{path}: no {s:?}"))?,
-            Value::Array(a) => a.get_mut(s.parse::<usize>().map_err(|_| format!("{path}: bad index {s:?}"))?).ok_or_else(|| format!("{path}: index {s} out of range"))?,
+            Value::Array(a) => {
+                a.get_mut(s.parse::<usize>().map_err(|_| format!("{path}: bad index {s:?}"))?).ok_or_else(|| format!("{path}: index {s} out of range"))?
+            }
             _ => return Err(format!("{path}: not a container at {s:?}")),
         };
     }
@@ -309,7 +312,10 @@ pub fn apply_generic(native: &Native, patch: &Patch) -> Result<Native> {
         (Native::ApiCall { service, operation, params }, Patch::JsonPatch { ops }) => {
             Ok(Native::ApiCall { service: service.clone(), operation: operation.clone(), params: apply_json_patch(params, ops).map_err(bad)? })
         }
-        (_, p) => Err(bad(format!("the core cannot apply a {} patch to this native form", serde_json::to_value(p).ok().and_then(|v| v["kind"].as_str().map(String::from)).unwrap_or_default()))),
+        (_, p) => Err(bad(format!(
+            "the core cannot apply a {} patch to this native form",
+            serde_json::to_value(p).ok().and_then(|v| v["kind"].as_str().map(String::from)).unwrap_or_default()
+        ))),
     }
 }
 
@@ -432,7 +438,11 @@ pub async fn run(spec: PluginSpec, fixtures: &Fixtures) -> Report {
             let after = apply_generic(&f.native, &p).map_err(|e| format!("{}: {e}", f.name))?;
             let again = adapter.render(&after, &specs).await.map_err(|e| format!("{}: re-render: {e}", f.name))?;
             if !again.is_none() {
-                return Err(format!("{}: re-rendering the rendered submission is not Patch::None: {}", f.name, serde_json::to_string(&again).unwrap_or_default()));
+                return Err(format!(
+                    "{}: re-rendering the rendered submission is not Patch::None: {}",
+                    f.name,
+                    serde_json::to_string(&again).unwrap_or_default()
+                ));
             }
             rendered.push((f.clone(), p));
             n += 1;
@@ -508,7 +518,12 @@ pub async fn run(spec: PluginSpec, fixtures: &Fixtures) -> Report {
         }
         let restarted = restart(&client).await.map_err(|e| format!("unchanged ({}), but no restart: {e}", c.summary))?;
         let new_pid = client.pid().await;
-        Ok(format!("pid {pid} killed mid-request: Patch::None ({}); restarted as pid {} ({})", c.error.unwrap_or_default(), new_pid.map(|p| p.to_string()).unwrap_or_default(), restarted.protocol))
+        Ok(format!(
+            "pid {pid} killed mid-request: Patch::None ({}); restarted as pid {} ({})",
+            c.error.unwrap_or_default(),
+            new_pid.map(|p| p.to_string()).unwrap_or_default(),
+            restarted.protocol
+        ))
     }
     .await;
     checks.push(check("crash_leaves_unchanged", crash));

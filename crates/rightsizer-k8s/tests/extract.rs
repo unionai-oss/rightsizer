@@ -279,7 +279,10 @@ fn reinvocation_resumes_only_unsized_units() {
     let p = render(&a, &n, &[decision("spec.containers[embed]", Some(2000), Some(8192))]);
     let mut sized = object_of(&applied(&n, &p));
     // A mesh injects a sidecar after us.
-    sized["spec"]["containers"].as_array_mut().unwrap().push(json!({"name": "istio-proxy", "image": "istio/proxyv2", "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}}}));
+    sized["spec"]["containers"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "istio-proxy", "image": "istio/proxyv2", "resources": {"requests": {"cpu": "100m", "memory": "128Mi"}}}));
     let e = extract(&a, &admission(sized.clone(), "ml"), &env());
     assert_eq!(e.units.len(), 1);
     assert_eq!(e.units[0].id.0, "spec.containers[istio-proxy]");
