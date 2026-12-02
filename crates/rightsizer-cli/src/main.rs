@@ -26,9 +26,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use rightsizer_core::breaker::BreakerScope;
-use rightsizer_core::{
-    Bytes, Confidence, Measurement, Mode, OutcomeSource, RunRecord, RunStatus, Trust, WorkloadContext, WorkloadKey,
-};
+use rightsizer_core::{Bytes, Confidence, Measurement, Mode, OutcomeSource, RunRecord, RunStatus, Trust, WorkloadContext, WorkloadKey};
 use rightsizer_engine::store::Role;
 use rightsizer_engine::{Config, ConfigEnv, DecideRequest, Engine, ReplayOptions};
 use rightsizer_history::CompactOptions;
@@ -555,8 +553,17 @@ async fn history(cfg: &Config, action: HistoryCmd, out: Format) -> Res {
         HistoryCmd::Import { source, args } if source == "flyte" => flyte::import(cfg, args),
         HistoryCmd::Import { source, args } => {
             if source != "jsonl" {
-                // TODO(platform importers): `rsz history import k8s|slurm|…` dispatch to each adapter's OutcomeSource.
-                return Err(Fail::other(format!("history import {source}: importer not available in this build yet (use `jsonl`)")));
+                // k8s/slurm land here only when their cargo feature is off.
+                let hint = match source.as_str() {
+                    "k8s" | "kubernetes" => " (this build lacks the `k8s` feature)",
+                    "slurm" => " (this build lacks the `slurm` feature)",
+                    _ => "",
+                };
+                return Err(Fail::other(format!(
+                    "history import {source}: unknown or unavailable importer{hint}; available: jsonl, flyte{}{}",
+                    if cfg!(feature = "k8s") { ", k8s" } else { "" },
+                    if cfg!(feature = "slurm") { ", slurm" } else { "" },
+                )));
             }
             let file = args.first().ok_or_else(|| Fail::parse("history import jsonl FILE"))?;
             let text = String::from_utf8(read_input(file)?).map_err(|e| Fail::parse(e.to_string()))?;
@@ -650,12 +657,20 @@ fn parse_status(s: &str) -> Result<RunStatus, Fail> {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn outcome(cfg: &Config, key: &str, status: &str, memory_peak: Option<String>, decision: Option<String>, invocation: Option<String>, attempt: u32, duration: Option<String>, out: Format) -> Res {
+async fn outcome(
+    cfg: &Config,
+    key: &str,
+    status: &str,
+    memory_peak: Option<String>,
+    decision: Option<String>,
+    invocation: Option<String>,
+    attempt: u32,
+    duration: Option<String>,
+    out: Format,
+) -> Res {
     let k = parse_key(key)?;
     let status = parse_status(status)?;
-    let peak = memory_peak
-        .map(|q| rightsizer_core::units::parse_k8s_bytes(&q).map_err(|e| Fail::parse(format!("--memory-peak {q:?}: {e}"))))
-        .transpose()?;
+    let peak = memory_peak.map(|q| rightsizer_core::units::parse_k8s_bytes(&q).map_err(|e| Fail::parse(format!("--memory-peak {q:?}: {e}")))).transpose()?;
     let decision_id = decision.map(|d| d.parse::<ulid::Ulid>().map_err(|e| Fail::parse(format!("--decision: {e}")))).transpose()?;
     let duration_s = duration.map(|d| parse_since(&d).map(|x| x.as_secs_f64())).transpose()?;
     let e = engine(cfg, Role::Client).await?;
@@ -699,7 +714,13 @@ async fn outcome(cfg: &Config, key: &str, status: &str, memory_peak: Option<Stri
         "lease_closed": rep.lease_closed,
     });
     output::value(&v, out, || {
-        let mut s = format!("recorded {} attempt {} of {}: {}\n", rec.invocation_id, rec.attempt, rec.key, serde_json::to_value(rec.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default());
+        let mut s = format!(
+            "recorded {} attempt {} of {}: {}\n",
+            rec.invocation_id,
+            rec.attempt,
+            rec.key,
+            serde_json::to_value(rec.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+        );
         if let Some(a) = &rep.attribution {
             s.push_str(&format!("attribution: {a}\n"));
         }

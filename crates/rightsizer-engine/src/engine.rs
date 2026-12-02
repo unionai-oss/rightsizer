@@ -17,9 +17,9 @@ use rightsizer_core::decide::prior_decision;
 use rightsizer_core::policy::{BreakerView, Demotion, Effective, PolicyInputs, StoreHealth, effective_mode};
 use rightsizer_core::safety::{self, Attribution, AttributionContext};
 use rightsizer_core::{
-    Advisory, AttemptContext, AttemptRecord, Axis, Bytes, Censor, Confidence, Decision, DecisionInput, DecisionParams, DecisionSource,
-    Grid, Hold, HoldReason, Ladder, LadderDriver, Lease, Mode, PlatformRef, Prior, PriorReason, Requests, ResourceSpec,
-    RunRecord, RunStatus, Trust, UnitId, WorkloadContext, WorkloadKey,
+    Advisory, AttemptContext, AttemptRecord, Axis, Bytes, Censor, Confidence, Decision, DecisionInput, DecisionParams, DecisionSource, Grid, Hold, HoldReason,
+    Ladder, LadderDriver, Lease, Mode, PlatformRef, Prior, PriorReason, Requests, ResourceSpec, RunRecord, RunStatus, Trust, UnitId, WorkloadContext,
+    WorkloadKey,
 };
 use rightsizer_estimators::EstimatorChain;
 use rightsizer_features::store::LocalPaths;
@@ -143,7 +143,8 @@ impl EngineBuilder {
         }
         let view = StoreView::with_clock(opened.store, config.history.clone(), config.breaker.cache_ttl, metrics.clone(), self.clock.clone());
         let memo = Arc::new(
-            Memo::with_clock(grid.clone(), config.decision.memo_ttl, config.decision.memo_capacity, self.clock.clone()).with_point_sigma(config.decision.point_sigma),
+            Memo::with_clock(grid.clone(), config.decision.memo_ttl, config.decision.memo_capacity, self.clock.clone())
+                .with_point_sigma(config.decision.point_sigma),
         );
         {
             // Revalidation found runs another process wrote: drop the key's memo entries too.
@@ -547,11 +548,8 @@ impl Engine {
         let d = match tokio::time::timeout(budget, fut).await {
             Ok(Ok(d)) => d,
             Ok(Err(panic)) => {
-                let msg = panic
-                    .downcast_ref::<&str>()
-                    .map(|s| s.to_string())
-                    .or_else(|| panic.downcast_ref::<String>().cloned())
-                    .unwrap_or_else(|| "panic".into());
+                let msg =
+                    panic.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_else(|| "panic".into());
                 tracing::error!(panic = %msg, "decision panicked: kept the prior (S1)");
                 self.inner.metrics.error("decide", "panic");
                 self.fallback(req, PriorReason::Panic, Some(msg), opts.record)
@@ -677,7 +675,14 @@ impl Engine {
     }
 
     /// Resolve the effective mode and the estimator skip list.
-    pub(crate) async fn resolve(&self, req: &DecideRequest, ctx: &WorkloadContext, history_available: bool, chain: &EstimatorChain, now: DateTime<Utc>) -> Resolved {
+    pub(crate) async fn resolve(
+        &self,
+        req: &DecideRequest,
+        ctx: &WorkloadContext,
+        history_available: bool,
+        chain: &EstimatorChain,
+        now: DateTime<Utc>,
+    ) -> Resolved {
         let cfg = &self.inner.config;
         let view = &self.inner.view;
         let requested = req.policy.mode.unwrap_or(cfg.policy.mode);
@@ -880,7 +885,15 @@ impl Engine {
     }
 
     /// The rule for a resolved context (shared by decide, attempts, groups and replay).
-    pub(crate) async fn decide_context(&self, req: &DecideRequest, ctx: &WorkloadContext, r: &Resolved, chain: &EstimatorChain, opts: &DecideOpts, id: Ulid) -> Decision {
+    pub(crate) async fn decide_context(
+        &self,
+        req: &DecideRequest,
+        ctx: &WorkloadContext,
+        r: &Resolved,
+        chain: &EstimatorChain,
+        opts: &DecideOpts,
+        id: Ulid,
+    ) -> Decision {
         let grid = &self.inner.grid;
         let eff = &r.effective;
         let mut params = self.params(req, eff, opts.block_reductions);
@@ -1097,9 +1110,9 @@ impl Engine {
                 // ladder that knows it has the attempts to escalate. Without
                 // it, attempt 1's classified OOM trips the per-workload
                 // breaker before escalate-on-retry runs attempt 2.
-                let caller = ladder.as_ref().is_some_and(|l| {
-                    l.driver == LadderDriver::Caller || (l.driver == LadderDriver::Orchestrator && safety::ladder_counts(l, Some(&at)))
-                });
+                let caller = ladder
+                    .as_ref()
+                    .is_some_and(|l| l.driver == LadderDriver::Caller || (l.driver == LadderDriver::Orchestrator && safety::ladder_counts(l, Some(&at))));
                 let rec = AttemptRecord {
                     v: rightsizer_core::WIRE_VERSION,
                     key: key.clone(),
@@ -1146,7 +1159,11 @@ impl Engine {
                     let floor = safety::final_floor(r.origin_prior.memory, &history, &l, self.inner.config.history.allow_unverified_for_reductions);
                     mem = max_opt(mem, floor);
                 }
-                let mut target = Requests { memory: max_opt(mem, d.applied.requests.memory), cpu: max_opt(r.applied.cpu, d.applied.requests.cpu), ..d.applied.requests.clone() };
+                let mut target = Requests {
+                    memory: max_opt(mem, d.applied.requests.memory),
+                    cpu: max_opt(r.applied.cpu, d.applied.requests.cpu),
+                    ..d.applied.requests.clone()
+                };
                 // S4: a step above the ceiling would never schedule (a silent
                 // Pending). Clamp it, never below the origin prior or the
                 // fresh decision (the prior is the author's own ask).
@@ -1162,7 +1179,11 @@ impl Engine {
                 explanation = format!(
                     "attempt {}: ladder step {step} of attempt 1 (reduced), or the fresh decision if larger{}",
                     at.attempt,
-                    if clamped { format!("; clamped to the ceiling {}", rightsizer_core::units::format_k8s_bytes(cap.unwrap_or_default().0)) } else { String::new() }
+                    if clamped {
+                        format!("; clamped to the ceiling {}", rightsizer_core::units::format_k8s_bytes(cap.unwrap_or_default().0))
+                    } else {
+                        String::new()
+                    }
                 );
                 if clamped && !d.advisories.iter().any(|a| matches!(a, Advisory::Clamped { axis: Axis::Memory, .. })) {
                     d.advisories.push(Advisory::Clamped { axis: Axis::Memory, reason: "ladder".into() });
@@ -1182,7 +1203,11 @@ impl Engine {
             }
             Ok(None) | Err(_) => {
                 d = self.decide_guarded(req, blocked).await;
-                let target = Requests { memory: max_opt(origin.memory, d.applied.requests.memory), cpu: max_opt(origin.cpu, d.applied.requests.cpu), ..d.applied.requests.clone() };
+                let target = Requests {
+                    memory: max_opt(origin.memory, d.applied.requests.memory),
+                    cpu: max_opt(origin.cpu, d.applied.requests.cpu),
+                    ..d.applied.requests.clone()
+                };
                 explanation = format!("attempt {}: no attempt record; max(origin prior, a fresh decision with reductions disabled)", at.attempt);
                 set_applied(&mut d, target, &req.state);
             }
@@ -1268,9 +1293,12 @@ impl Engine {
             self.inner.metrics.update_join_ratio(&platform);
         }
         let attempt_rec = self.store().attempt_get(&rec.key, &rec.invocation_id).await.ok().flatten();
+        // An empty origin (`{}`, or a wrong-shape value that deserialized to
+        // empty `Requests`) is no origin: it would hide every reduction from S5.
         let origin = rec
             .origin_prior
             .clone()
+            .filter(|o| !o.is_empty())
             .or_else(|| decision.as_ref().map(|d| d.prior.spec.requests.clone()))
             .or_else(|| attempt_rec.as_ref().map(|a| a.origin_prior.clone()))
             .unwrap_or_default();
@@ -1299,22 +1327,26 @@ impl Engine {
             let history = self.store().runs(&rec.key, cfg.decision.history_limit.max(64)).await.unwrap_or_default();
             let attempts: Vec<RunRecord> = history.iter().filter(|h| h.invocation_id == rec.invocation_id).cloned().collect();
             (attribution, beyond) = self.attribute_failure(&rec, &history, &origin, now);
-            report.attribution = Some(match attribution {
-                Attribution::Caused => "caused",
-                Attribution::NotCaused => "not_caused",
-                Attribution::Pending => "pending",
-            }
-            .into());
+            report.attribution = Some(
+                match attribution {
+                    Attribution::Caused => "caused",
+                    Attribution::NotCaused => "not_caused",
+                    Attribution::Pending => "pending",
+                }
+                .into(),
+            );
             if attribution == Attribution::Caused {
                 self.inner.metrics.caused_failures.with_label_values(&[&platform]).inc();
                 let recovered = attempts.iter().any(|a| a.attempt > rec.attempt && a.status == RunStatus::Succeeded);
                 let failure_end = rec.started_at + chrono::Duration::milliseconds((rec.duration_s.unwrap_or(0.0).max(0.0) * 1000.0) as i64);
-                let lease_live = attempt_rec.as_ref().and_then(|a| a.lease.as_ref()).is_some_and(|l| {
-                    l.closed_at.is_none() && since(now, failure_end) < cfg.policy.lease_ttl
-                });
+                let lease_live = attempt_rec
+                    .as_ref()
+                    .and_then(|a| a.lease.as_ref())
+                    .is_some_and(|l| l.closed_at.is_none() && since(now, failure_end) < cfg.policy.lease_ttl);
                 if !recovered && !lease_live {
                     let scope = self.failure_scope(&rec, beyond);
-                    let detail = format!("invocation {} attempt {} failed rightsizer-caused ({:?}) and was not recovered", rec.invocation_id, rec.attempt, rec.status);
+                    let detail =
+                        format!("invocation {} attempt {} failed rightsizer-caused ({:?}) and was not recovered", rec.invocation_id, rec.attempt, rec.status);
                     if self.trip_if_closed(scope.clone(), TripReason::UnrecoveredFailure, detail).await {
                         report.tripped.push(scope);
                     }
@@ -1358,7 +1390,8 @@ impl Engine {
             breaker::evaluate(&w, now, &self.breaker_params())
         };
         for p in proposals {
-            if matches!(p.scope, BreakerScope::Fleet | BreakerScope::EstimatorVersion { .. }) && self.trip_if_closed(p.scope.clone(), p.reason, p.detail).await {
+            if matches!(p.scope, BreakerScope::Fleet | BreakerScope::EstimatorVersion { .. }) && self.trip_if_closed(p.scope.clone(), p.reason, p.detail).await
+            {
                 report.tripped.push(p.scope);
             }
         }
@@ -1428,7 +1461,7 @@ impl Engine {
                     continue; // the ladder may still report
                 }
                 report.expired_leases += 1;
-                let origin = last.origin_prior.clone().unwrap_or_else(|| att.origin_prior.clone());
+                let origin = last.origin_prior.clone().filter(|o| !o.is_empty()).unwrap_or_else(|| att.origin_prior.clone());
                 let (attribution, beyond) = self.attribute_failure(last, &history, &origin, now);
                 if attribution == Attribution::NotCaused {
                     report.not_caused += 1;

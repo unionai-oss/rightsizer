@@ -60,11 +60,30 @@ async fn outcome_does_not_join_a_stored_decision_of_another_key() {
     // The decision is not in this engine's recent map: the store lookup path.
     let r = rig(1.0).await;
     let (_, mut oom) = reduced_then_oom(&r).await;
-    let fresh = Engine::builder(Config::default()).store(r.store.clone()).chain(EstimatorChain::new(vec![r.fixed.clone()])).clock(r.clock.clone()).build().await.unwrap();
+    let fresh = Engine::builder(Config::default())
+        .store(r.store.clone())
+        .chain(EstimatorChain::new(vec![r.fixed.clone()]))
+        .clock(r.clock.clone())
+        .build()
+        .await
+        .unwrap();
     oom.key = other_key();
     let rep = fresh.outcome(oom).await.unwrap();
     assert!(!rep.joined && rep.join_refused);
     assert!(rep.tripped.is_empty());
+}
+
+// An empty `origin_prior` (a writer that copied `{}`, or a `ResourceSpec`
+// that deserialized to empty `Requests`) is no origin: the decision's prior
+// still attributes the OOM, so S5 trips.
+#[tokio::test]
+async fn empty_origin_prior_does_not_mask_attribution() {
+    let r = rig(1.0).await;
+    let (_, mut oom) = reduced_then_oom(&r).await;
+    oom.origin_prior = Some(Requests::default());
+    let rep = r.engine.outcome(oom).await.unwrap();
+    assert!(rep.joined, "{rep:?}");
+    assert_eq!(rep.tripped, vec![BreakerScope::Workload { key: key() }], "{rep:?}");
 }
 
 // ── item 1(b): duplicates change nothing ───────────────────────────────
@@ -156,7 +175,13 @@ async fn client_engines_store_at_most_authenticated() {
 async fn importer_engines_keep_verified_but_not_beyond_the_source() {
     let store = Arc::new(MemoryStore::new());
     let fixed = Arc::new(Fixed::new(1.0, 1.0));
-    let e = Engine::builder(Config::default()).store(store.clone()).chain(EstimatorChain::new(vec![fixed])).max_ingest_trust(Trust::Verified).build().await.unwrap();
+    let e = Engine::builder(Config::default())
+        .store(store.clone())
+        .chain(EstimatorChain::new(vec![fixed]))
+        .max_ingest_trust(Trust::Verified)
+        .build()
+        .await
+        .unwrap();
     let mut watcher = success("w", t0(), 1.0, 8);
     watcher.trust = Trust::Verified;
     e.outcome(watcher).await.unwrap();
@@ -190,9 +215,7 @@ async fn another_processs_runs_are_seen_after_revalidation() {
         store.put_run(&success(&format!("old-{i}"), t0() - chrono::Duration::hours(i + 1), 2.0, 8)).await.unwrap();
     }
     let clock = Arc::new(rightsizer_engine::ManualClock::new(t0()));
-    let mk = |fixed: Arc<Fixed>| {
-        Engine::builder(Config::default()).store(store.clone()).chain(EstimatorChain::new(vec![fixed])).clock(clock.clone()).build()
-    };
+    let mk = |fixed: Arc<Fixed>| Engine::builder(Config::default()).store(store.clone()).chain(EstimatorChain::new(vec![fixed])).clock(clock.clone()).build();
     let fa = Arc::new(Fixed::new(1.0, 1.0));
     let a = mk(fa.clone()).await.unwrap();
     let b = mk(Arc::new(Fixed::new(1.0, 1.0))).await.unwrap();

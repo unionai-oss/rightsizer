@@ -2,11 +2,10 @@
 //! through `rightsizer_plugin::Adapter` (+ `PlatformModel` where the adapter
 //! has one). Adapters are compiled in by cargo features (`k8s`, `slurm`).
 //!
-//! Integration status: the K8s adapter's `extract` / `PlatformModel` are
-//! used as they stand; the Slurm adapter has no `PlatformModel` yet (its
-//! units get `PlatformRef::new("slurm")` and default state) and its
-//! `extract` may still return `Unsupported`, which is reported as exit 1.
-//! TODO(rightsizer-slurm): pass its `PlatformModel` here when it lands.
+//! Both built-in adapters pass their `PlatformModel`. Slurm's is built from
+//! the `[slurm]` config section only: unlike the daemon (`rsz serve`), the
+//! CLI does not refresh the live inventory, so node shapes and association
+//! limits are empty unless the config carries them.
 
 use std::collections::BTreeMap;
 
@@ -27,7 +26,13 @@ fn media_type(file: &str, platform: &str) -> String {
 
 /// Requests per group (a unit without a group is its own group).
 #[allow(dead_code)]
-async fn units(adapter: &dyn Adapter, model: Option<&dyn PlatformModel>, platform: &str, native: Native, env: AdapterEnv) -> Result<Vec<Vec<DecideRequest>>, Fail> {
+async fn units(
+    adapter: &dyn Adapter,
+    model: Option<&dyn PlatformModel>,
+    platform: &str,
+    native: Native,
+    env: AdapterEnv,
+) -> Result<Vec<Vec<DecideRequest>>, Fail> {
     let ex: Extracted = adapter.extract(&native, &env).await.map_err(|e| {
         let msg = format!("{platform} adapter: {e}");
         if matches!(e, rightsizer_plugin::PluginError::InvalidNative(_)) { Fail::parse(msg) } else { Fail::other(msg) }
@@ -79,20 +84,15 @@ pub async fn extract(platform: &str, file: &str, bytes: Vec<u8>, cfg: &Config) -
         }
         #[cfg(feature = "slurm")]
         "slurm" => {
-            let env = AdapterEnv {
-                cluster: cfg.slurm.cluster.clone(),
-                settings: serde_json::to_value(&cfg.slurm).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default(),
-                ..Default::default()
-            };
-            // `default()`: the adapter is a unit struct today and will grow settings.
-            #[allow(clippy::default_constructed_unit_structs)]
-            let a = rightsizer_slurm::SlurmAdapter::default();
-            units(&a, None, "slurm", native, env).await
+            let settings = serde_json::to_value(&cfg.slurm).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+            let env = AdapterEnv { cluster: cfg.slurm.cluster.clone(), settings, ..Default::default() };
+            // Same pairing as the daemon (`rightsizer_slurm::service`): adapter + platform model over one settings value.
+            let s = rightsizer_slurm::SlurmSettings::from_env(&env);
+            let a = rightsizer_slurm::SlurmAdapter::new(s.clone());
+            let m = rightsizer_slurm::SlurmPlatform::new(s);
+            units(&a, Some(&m), "slurm", native, env).await
         }
-        other => Err(Fail::parse(format!(
-            "no adapter for platform {other:?} in this build (compiled in: {})",
-            compiled().join(", ")
-        ))),
+        other => Err(Fail::parse(format!("no adapter for platform {other:?} in this build (compiled in: {})", compiled().join(", ")))),
     }
 }
 

@@ -32,8 +32,8 @@ use rightsizer_core::policy::Effective;
 use rightsizer_core::safety::{S3Params, is_coarse, s3b_evidence};
 use rightsizer_core::stats::SplitMix64;
 use rightsizer_core::{
-    Bytes, Censor, CodeInfo, Constraints, Decision, GpuShape, ManifestFeatures, MilliCpu, Mode, PlatformRef,
-    PlatformState, PriceModel, Prior, RequestModel, ResourceSpec, RunRecord, RunStatus, UnitId, WorkloadContext, WorkloadKey,
+    Bytes, Censor, CodeInfo, Constraints, Decision, GpuShape, ManifestFeatures, MilliCpu, Mode, PlatformRef, PlatformState, PriceModel, Prior, RequestModel,
+    ResourceSpec, RunRecord, RunStatus, UnitId, WorkloadContext, WorkloadKey,
 };
 use serde::{Deserialize, Serialize};
 
@@ -234,7 +234,9 @@ pub fn price_per_hour(state: &PlatformState, mem: Option<u64>, cpu: Option<Milli
         g.count as f64 * rates.and_then(|r| r.gpu_hr.get(&g.accel).copied()).unwrap_or_else(|| rightsizer_core::cost::default_gpu_price(g.accel))
     };
     match &state.price {
-        PriceModel::Linear { rates } => cores * rates.cpu_core_hr + gib(mem_b as u64) * rates.mem_gib_hr + gpu.map(|g| gpu_price(g, Some(rates))).unwrap_or(0.0),
+        PriceModel::Linear { rates } => {
+            cores * rates.cpu_core_hr + gib(mem_b as u64) * rates.mem_gib_hr + gpu.map(|g| gpu_price(g, Some(rates))).unwrap_or(0.0)
+        }
         PriceModel::UsageFloor { rates } => {
             let billed = mem_b.max(peak.unwrap_or(0.0));
             cores * rates.cpu_core_hr + billed / Bytes::GIB as f64 * rates.mem_gib_hr + gpu.map(|g| gpu_price(g, Some(rates))).unwrap_or(0.0)
@@ -316,7 +318,7 @@ pub fn classify(run: &RunRecord, prior: Option<u64>, decided: Option<u64>) -> Fi
 
 /// The run's prior: its origin prior, else what it requested.
 fn run_prior(r: &RunRecord) -> Prior {
-    let requests = r.origin_prior.clone().or_else(|| r.requested.as_ref().map(|s| s.requests.clone())).unwrap_or_default();
+    let requests = r.origin_prior.clone().filter(|o| !o.is_empty()).or_else(|| r.requested.as_ref().map(|s| s.requests.clone())).unwrap_or_default();
     let limits = r.requested.as_ref().map(|s| s.limits.clone()).unwrap_or_default();
     Prior { spec: ResourceSpec { requests, limits }, ..Prior::default() }
 }
@@ -346,9 +348,7 @@ pub fn bootstrap_sum(xs: &[f64], resamples: usize, seed: u64) -> Interval {
     }
     let mut rng = SplitMix64::new(seed);
     let n = xs.len();
-    let mut sums: Vec<f64> = (0..resamples)
-        .map(|_| (0..n).map(|_| xs[(rng.next_u64() % n as u64) as usize]).sum())
-        .collect();
+    let mut sums: Vec<f64> = (0..resamples).map(|_| (0..n).map(|_| xs[(rng.next_u64() % n as u64) as usize]).sum()).collect();
     sums.sort_by(f64::total_cmp);
     Interval { lo: percentile(&sums, 0.025), hi: percentile(&sums, 0.975) }
 }
@@ -436,10 +436,7 @@ impl Engine {
         // No exploration: the replay is the policy's argmin, and stays
         // deterministic (exploration is seeded per decision id).
         req.policy = Policy { mode: Some(Mode::Recommend), exploration: Some(0.0), ..opts.policy.clone() };
-        let r = Resolved {
-            effective: Effective { mode: Mode::Recommend, demotions: vec![], reductions_blocked: None, skip_estimator: false },
-            skip: vec![],
-        };
+        let r = Resolved { effective: Effective { mode: Mode::Recommend, demotions: vec![], reductions_blocked: None, skip_estimator: false }, skip: vec![] };
         let o = DecideOpts { no_memo: true, ..Default::default() };
         let chain = self.chain().clone();
         let id = ulid::Ulid::from_datetime(ctx.history.first().map(|h| h.started_at).unwrap_or_default().into());
@@ -543,7 +540,9 @@ impl Engine {
                 _ => {
                     s_mem = (gib(prior_mem.unwrap_or(0)) - gib(dec_mem.unwrap_or(prior_mem.unwrap_or(0)))) * h;
                     s_cpu = (p.cpu.map(|c| c.as_cores()).unwrap_or(0.0) - a.cpu.or(p.cpu).map(|c| c.as_cores()).unwrap_or(0.0)) * h;
-                    s_usd = (price_per_hour(&opts.state, prior_mem, p.cpu, p.gpu, peak) - price_per_hour(&opts.state, dec_mem.or(prior_mem), a.cpu.or(p.cpu), a.gpu, peak)) * h;
+                    s_usd = (price_per_hour(&opts.state, prior_mem, p.cpu, p.gpu, peak)
+                        - price_per_hour(&opts.state, dec_mem.or(prior_mem), a.cpu.or(p.cpu), a.gpu, peak))
+                        * h;
                 }
             }
             rows.push(RunReplay {
@@ -574,7 +573,11 @@ impl Engine {
         let prior_mem = ctx.prior.spec.requests.memory;
         let readiness = match (prior_mem, now_d.recommended.requests.memory) {
             (Some(p), Some(r)) if r < p => {
-                let s3 = S3Params { min_history: cfg.policy.min_history, allow_unverified: cfg.history.allow_unverified_for_reductions, recent_k: cfg.decision.history_limit };
+                let s3 = S3Params {
+                    min_history: cfg.policy.min_history,
+                    allow_unverified: cfg.history.allow_unverified_for_reductions,
+                    recent_k: cfg.decision.history_limit,
+                };
                 let digest = ctx.code.as_ref().map(|c| c.digest.as_str());
                 let ev = s3b_evidence(&all, digest, ctx.input_bytes(), r, &s3);
                 if ev.ok {

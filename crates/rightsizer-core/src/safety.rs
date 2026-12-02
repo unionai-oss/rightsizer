@@ -16,10 +16,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 
-use crate::types::{
-    AttemptContext, Bytes, Censor, Confidence, Ladder, LadderDriver, PlatformRetry, Requests, RunRecord, RunStatus,
-    Trust,
-};
+use crate::types::{AttemptContext, Bytes, Censor, Confidence, Ladder, LadderDriver, PlatformRetry, Requests, RunRecord, RunStatus, Trust};
 
 /// Resolution at or above which a peak is coarse (seconds).
 pub const COARSE_RESOLUTION_S: f32 = 10.0;
@@ -253,20 +250,13 @@ pub fn ladder_counts(ladder: &Ladder, attempt: Option<&AttemptContext>) -> bool 
     }
     match ladder.driver {
         LadderDriver::Caller => true,
-        LadderDriver::Orchestrator => {
-            attempt.and_then(|a| a.max_attempts).is_some_and(|m| m.saturating_sub(1) >= ladder.max_steps)
-        }
+        LadderDriver::Orchestrator => attempt.and_then(|a| a.max_attempts).is_some_and(|m| m.saturating_sub(1) >= ladder.max_steps),
     }
 }
 
 /// The largest `requested` memory among successful runs.
 pub fn largest_observed_success(history: &[RunRecord], allow_unverified: bool) -> Option<Bytes> {
-    history
-        .iter()
-        .filter(|r| r.status == RunStatus::Succeeded && trusted(r, allow_unverified))
-        .filter_map(|r| r.requested_memory())
-        .max()
-        .map(Bytes)
+    history.iter().filter(|r| r.status == RunStatus::Succeeded && trusted(r, allow_unverified)).filter_map(|r| r.requested_memory()).max().map(Bytes)
 }
 
 /// The ladder's `final_floor` = max(origin prior, largest observed success,
@@ -277,13 +267,7 @@ pub fn final_floor(prior_memory: Option<Bytes>, history: &[RunRecord], ladder: &
 
 /// S3(a): the ladder counts, memory is enforced, and the final floor fits
 /// within the ceiling (SPEC §2.3).
-pub fn s3a_ladder(
-    retry: &PlatformRetry,
-    attempt: Option<&AttemptContext>,
-    memory_enforced: bool,
-    final_floor: Option<Bytes>,
-    ceiling: Option<Bytes>,
-) -> bool {
+pub fn s3a_ladder(retry: &PlatformRetry, attempt: Option<&AttemptContext>, memory_enforced: bool, final_floor: Option<Bytes>, ceiling: Option<Bytes>) -> bool {
     let Some(l) = &retry.ladder else { return false };
     if !memory_enforced || !ladder_counts(l, attempt) {
         return false;
@@ -364,7 +348,8 @@ pub fn attribute(rec: &RunRecord, ctx: &AttributionContext) -> Attribution {
         return Attribution::NotCaused;
     }
     let Some(req) = rec.requested.as_ref().map(|r| &r.requests) else { return Attribution::NotCaused };
-    let prior = rec.origin_prior.as_ref().unwrap_or(&ctx.origin_prior);
+    // An empty origin on the record is no origin (it would hide every reduction).
+    let prior = rec.origin_prior.as_ref().filter(|o| !o.is_empty()).unwrap_or(&ctx.origin_prior);
     let mem_reduced = below(req.memory.map(|b| b.0), prior.memory.map(|b| b.0));
     let cpu_reduced = below(req.cpu.map(|c| c.0 as u64), prior.cpu.map(|c| c.0 as u64));
     let gpu_reduced = {
@@ -387,19 +372,14 @@ pub fn attribute(rec: &RunRecord, ctx: &AttributionContext) -> Attribution {
         RunStatus::Evicted => mem_reduced,
         _ => false,
     };
-    if !caused || ctx.retry_at_or_above_prior_failed || ctx.input_beyond_history {
-        Attribution::NotCaused
-    } else {
-        Attribution::Caused
-    }
+    if !caused || ctx.retry_at_or_above_prior_failed || ctx.input_beyond_history { Attribution::NotCaused } else { Attribution::Caused }
 }
 
 /// Whether the run's input exceeded every input size in `history` (S5
 /// re-attribution). False when sizes are unknown or history is empty.
 pub fn input_beyond_history(rec: &RunRecord, history: &[RunRecord]) -> bool {
     let Some(now) = rec.input_bytes() else { return false };
-    let sizes: Vec<u64> =
-        history.iter().filter(|h| h.invocation_id != rec.invocation_id).filter_map(|h| h.input_bytes()).collect();
+    let sizes: Vec<u64> = history.iter().filter(|h| h.invocation_id != rec.invocation_id).filter_map(|h| h.input_bytes()).collect();
     !sizes.is_empty() && sizes.iter().all(|&s| now > s)
 }
 
@@ -431,10 +411,7 @@ mod tests {
             started_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
             inputs: vec![],
             code_digest: Some("d1".into()),
-            requested: Some(ResourceSpec {
-                requests: Requests { memory: Some(Bytes::from_gib_f64(req_gib)), ..Default::default() },
-                ..Default::default()
-            }),
+            requested: Some(ResourceSpec { requests: Requests { memory: Some(Bytes::from_gib_f64(req_gib)), ..Default::default() }, ..Default::default() }),
             origin_prior: None,
             status,
             status_confidence: Confidence::Observed,
@@ -602,7 +579,13 @@ mod tests {
 
         fn arb_rec() -> impl Strategy<Value = RunRecord> {
             (
-                prop_oneof![Just(RunStatus::Succeeded), Just(RunStatus::Succeeded), Just(RunStatus::OomKilled), Just(RunStatus::GpuOom), Just(RunStatus::Failed)],
+                prop_oneof![
+                    Just(RunStatus::Succeeded),
+                    Just(RunStatus::Succeeded),
+                    Just(RunStatus::OomKilled),
+                    Just(RunStatus::GpuOom),
+                    Just(RunStatus::Failed)
+                ],
                 prop::option::of(0.1f64..20.0),
                 prop::option::of(0.1f64..40.0),
                 1.0f64..32.0,
@@ -619,8 +602,7 @@ mod tests {
                         m.resolution_s = res;
                     }
                     r.gpu_memory_peak = gpu_peak.map(|g| Measurement::exact(g * Bytes::GIB as f64));
-                    r.requested.as_mut().unwrap().requests.gpu =
-                        Some(crate::types::GpuShape { accel: crate::types::AcceleratorId::L4_24G, count: 1 });
+                    r.requested.as_mut().unwrap().requests.gpu = Some(crate::types::GpuShape { accel: crate::types::AcceleratorId::L4_24G, count: 1 });
                     if other_digest {
                         r.code_digest = Some("d0".into());
                     }
