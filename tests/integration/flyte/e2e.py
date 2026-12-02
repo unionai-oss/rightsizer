@@ -341,6 +341,11 @@ def s_d(w: Any) -> Dict[str, Any]:
 
 
 def s_e(w: Any) -> Dict[str, Any]:
+    # Pickled bundles ship the task, not its module: ``workflows`` is importable
+    # here but not in the pod, so pickle it by value (as a notebook's tasks are).
+    import cloudpickle
+
+    cloudpickle.register_pickle_by_value(w)
     t0 = time.time()
     res = run_and_wait(enforce_runner(interactive_mode=True), w.small, 4)
     time.sleep(10)
@@ -417,7 +422,7 @@ def s_backfill(w: Any) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     before = export_records()
     for label in ("first", "again"):
-        cmd = [RSZ, "history", "import", "flyte", "--config", FLYTE_CONFIG, "--project", "flytesnacks", "--domain",
+        cmd = [RSZ, "history", "import", "flyte", "--flyte-config", FLYTE_CONFIG, "--project", "flytesnacks", "--domain",
                "development", "--since", os.environ.get("RSZ_IT_BACKFILL_SINCE", "6h"), "--limit", "1000"]
         t0 = time.time()
         p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=3600)

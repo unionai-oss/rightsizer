@@ -223,7 +223,8 @@ run's raw-data path (or `RIGHTSIZER__HISTORY__URI`). Run-level policy:
 `rsz flyte run --mode enforce -- …`; deploy-time sizing:
 `rsz flyte deploy FILE ENV`; backfill from `flyte.remote`:
 `rsz history import flyte --project P --domain D --since 30d` (re-imports are
-idempotent: records already stored are reported as duplicates).
+idempotent: records already stored are reported as duplicates; pass the Flyte
+SDK config as `--flyte-config FILE`, since `--config` is rsz's own).
 
 ### Ray
 

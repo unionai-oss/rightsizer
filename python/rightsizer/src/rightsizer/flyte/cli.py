@@ -155,7 +155,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     i.add_argument("--since", default="30d")
     i.add_argument("--limit", type=int, default=1000)
     i.add_argument("--dry-run", action="store_true")
-    i.add_argument("--config")
+    # `--flyte-config`: through `rsz history import flyte`, `--config` is rsz's own (global) flag.
+    i.add_argument("--flyte-config", "--config", dest="config", help="Flyte SDK config file")
 
     try:
         a = p.parse_args(argv)

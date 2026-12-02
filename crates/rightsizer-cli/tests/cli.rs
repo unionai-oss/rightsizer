@@ -264,3 +264,18 @@ fn recommend_a_kubernetes_job_through_the_adapter() {
     assert!(d["key"].as_str().unwrap().starts_with("k8s://prod/ml/"), "{d}");
     assert_eq!(d["prior"]["spec"]["requests"]["memory"], 16u64 << 30);
 }
+
+/// `rsz --config` is global (the rightsizer config), so the Flyte importer
+/// takes the Flyte SDK config as `--flyte-config`: it must reach the
+/// importer untouched, not be parsed as rightsizer TOML (Flyte e2e, 2026-12-01).
+#[test]
+fn history_import_flyte_passes_its_flags_through() {
+    let s = Sandbox::new();
+    s.write("rightsizer.toml", "[flyte]\npython = \"/nonexistent/python-for-rsz-test\"\n");
+    s.write("flyte.yaml", "admin:\n  endpoint: dns:///localhost:30080\n");
+    let o = s.rsz().args(["history", "import", "flyte", "--flyte-config", "flyte.yaml", "--since", "1d"]).output().unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert!(err.contains("rightsizer[flyte]"), "reached the delegate (install hint): {err}");
+    assert!(!err.contains("config error"), "{err}");
+}
