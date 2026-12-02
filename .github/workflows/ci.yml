@@ -28,7 +28,10 @@ jobs:
       - run: cargo clippy --workspace --exclude rightsizer-py --all-targets -- -D warnings
       - run: cargo test --workspace --exclude rightsizer-py --no-fail-fast
       - name: dependency rules (ARCHITECTURE §3)
-        run: cargo xtask deps-check
+        # deps-check runs `cargo tree --offline` over every crate, rightsizer-py included.
+        run: |
+          cargo fetch
+          cargo xtask deps-check
       - name: checked-in JSON schemas are current
         run: |
           cargo xtask schemas
