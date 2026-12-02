@@ -63,6 +63,13 @@ pub const DUPLICATE_CHECK_DEPTH: usize = 8;
 /// at most `limit + limit/4` objects).
 pub const HISTORY_READ_CONCURRENCY: usize = 64;
 
+/// How far back the first probe LIST of a newest-shards read starts.
+pub const PROBE_SPAN: std::time::Duration = std::time::Duration::from_secs(10);
+/// Probe LISTs before a newest-shards read falls back to the full LIST.
+const PROBE_STEPS: usize = 3;
+/// Reads wanting this many shards or more (a full read) skip the probe.
+const PROBE_MAX_WANT: usize = 100_000;
+
 /// Tuning of an [`ObjectHistoryStore`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ObjectStoreOptions {
@@ -503,6 +510,50 @@ impl ObjectHistoryStore {
         Ok(v)
     }
 
+    /// Enough of the newest shards of `key` above `watermark` for a read of
+    /// the newest `want` (ULID ascending): every shard of the suffix it
+    /// returns is newer than every shard it leaves out.
+    ///
+    /// S3-style LIST runs oldest first, and compaction leaves the last
+    /// [`ObjectStoreOptions::settle`] of shards above the watermark, so a hot
+    /// key (a fan-out writing several shards a second) made every cold read
+    /// and every write-time duplicate check LIST all of them to keep the
+    /// newest few; on the Flyte devbox, waves of such LISTs stalled the store
+    /// for minutes. Instead, LIST `start-after` a ULID minted
+    /// [`PROBE_SPAN`] ago; if that holds fewer than `want` shards, widen the
+    /// span in proportion to what it found (at most [`PROBE_STEPS`] LISTs),
+    /// and fall back to the full LIST from the watermark when a probe finds
+    /// nothing (a quiet key: one extra, empty LIST). The result equals the
+    /// full LIST's suffix: anything a probe skips is older than all it
+    /// returns. The reader's clock only decides how many LISTs it takes.
+    async fn newest_shards(&self, key: &WorkloadKey, watermark: Option<Ulid>, want: usize) -> Result<Vec<(Ulid, String)>, StoreError> {
+        if want >= PROBE_MAX_WANT {
+            return self.shard_list(key, watermark).await;
+        }
+        let now_ms = Utc::now().timestamp_millis();
+        let mut span_ms = PROBE_SPAN.as_millis() as i64;
+        for _ in 0..PROBE_STEPS {
+            let from = now_ms - span_ms;
+            if from <= 0 {
+                break;
+            }
+            let lo = Ulid::from_parts(from as u64, 0);
+            if watermark.is_some_and(|w| lo <= w) {
+                break; // the probe would cover everything above the watermark anyway
+            }
+            let p = self.shard_list(key, Some(lo)).await?;
+            if p.is_empty() {
+                break;
+            }
+            if p.len() >= want {
+                return Ok(p);
+            }
+            // `p.len()` shards in `span`: aim for twice the span `want` needs.
+            span_ms = span_ms.saturating_mul((2 * want).div_ceil(p.len()).max(2) as i64);
+        }
+        self.shard_list(key, watermark).await
+    }
+
     /// (Also the write-time duplicate check, over [`DUPLICATE_CHECK_DEPTH`] records.)
     /// The newest `limit` records of `key`: the pointer's records plus only the
     /// newest `limit + limit/4` shards above its watermark (shard ULIDs follow
@@ -522,9 +573,9 @@ impl ObjectHistoryStore {
             Some((p, _)) => (self.pointer_records(p, &self.rel(&latest_rel(key))), p.watermark),
             None => (Vec::new(), None),
         };
-        let shards = self.shard_list(key, watermark).await?;
-        let marker = shards.last().map(|(id, _)| *id).or(watermark).map(|u| u.to_string()).unwrap_or_default();
         let window = limit.saturating_add(limit / 4);
+        let shards = self.newest_shards(key, watermark, window).await?;
+        let marker = shards.last().map(|(id, _)| *id).or(watermark).map(|u| u.to_string()).unwrap_or_default();
         let skip = shards.len().saturating_sub(window);
         let paths: Vec<String> = shards.into_iter().skip(skip).map(|(_, p)| p).collect();
         let got: Vec<(String, RunRecord)> =

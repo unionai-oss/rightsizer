@@ -607,3 +607,53 @@ async fn breaker_trips_layout_and_n_minus_1() {
     assert_eq!(o.trips.len(), 2);
     assert_eq!(o.resets.len(), 1, "the reset under a `trips` tenant segment is read as a reset");
 }
+
+/// 2026-12-01: a read of the newest N shards may take them from a probe LIST
+/// that starts `PROBE_SPAN` ago (hot keys keep minutes of shards above the
+/// watermark). It must return exactly what a full listing would: the newest
+/// records, the newest shard as the marker, and the old shards when the probe
+/// has too few.
+#[tokio::test]
+async fn newest_reads_match_a_full_listing_with_old_and_fresh_shards() {
+    let d = tempfile::tempdir().unwrap();
+    let s = ObjectHistoryStore::local(d.path(), op()).unwrap();
+    let (hot, cold) = (k1(), k2());
+    let now = Utc::now();
+    // Shards whose ULIDs are 10 minutes old (before the probe), planted as an
+    // earlier writer would have left them.
+    let plant = |k: &rightsizer_core::WorkloadKey, i: u32| {
+        let at = now - Duration::minutes(10) + Duration::seconds(i as i64);
+        let id = Ulid::from_parts(at.timestamp_millis() as u64, i as u128 + 1);
+        let r = rec(k, &format!("old-{i}"), 1, at);
+        let p = d.path().join(rightsizer_history::layout::run_shard("", k, id));
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, serde_json::to_vec(&r).unwrap()).unwrap();
+        id
+    };
+    for i in 0..5 {
+        plant(&hot, i);
+    }
+    let cold_ids: Vec<Ulid> = (0..5).map(|i| plant(&cold, i)).collect();
+    for i in 0..20 {
+        s.put_run(&rec(&hot, &format!("new-{i:02}"), 1, now + Duration::seconds(i))).await.unwrap();
+    }
+    let full = s.runs(&hot, 1_000_000).await.unwrap();
+    assert_eq!(full.len(), 25, "{:?}", invs(&full));
+    for limit in [1, 4, 8, 16, 19, 20, 22, 25] {
+        let got = s.runs(&hot, limit).await.unwrap();
+        assert_eq!(invs(&got), invs(&full.iter().take(limit).cloned().collect::<Vec<_>>()), "limit {limit}");
+    }
+    // The marker is the newest shard, from the probe or not.
+    let (_, m) = s.runs_marked(&hot, 8).await.unwrap();
+    let newest = files(d.path())
+        .iter()
+        .filter(|p| p.starts_with("v1/runs/"))
+        .filter_map(|p| p.rsplit('/').next()?.strip_suffix(".json")?.parse::<Ulid>().ok())
+        .max()
+        .unwrap();
+    assert_eq!(m.as_deref(), Some(newest.to_string().as_str()));
+    assert_eq!(s.run_marker(&hot).await.unwrap().as_deref(), Some(newest.to_string().as_str()));
+    // Only old shards: the probe finds none, the full listing answers.
+    assert_eq!(s.runs(&cold, 8).await.unwrap().len(), 5);
+    assert_eq!(s.run_marker(&cold).await.unwrap(), Some(cold_ids.iter().max().unwrap().to_string()));
+}
