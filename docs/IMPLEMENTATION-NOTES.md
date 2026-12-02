@@ -28,26 +28,22 @@ progress, 2026-11-19)" are being fixed by concurrent work.
 
 ## Known limitations / open items
 
-Checked against the code at `6b831e5` plus the working tree on 2026-11-19.
+Checked against the code at `6b831e5` plus the working tree on 2026-11-19; the items fixed by the refinement round (`f9acdbd`) and the 2026-12-01 round are struck through.
 
 **Core / engine**
-- Writes made by other processes are invisible to a running engine until `history.cache_ttl` / `decision.memo_ttl` expire (10 min). Such writes include an import, the K8s watcher and Ray workers. `_core` has no invalidation call, and the watcher's memo pre-warm can memoize a prior decision for a key that has no history yet. Freshness and revalidation are (in progress, 2026-11-19). Notes: [K8s results](#integration-results-k3d-rsz-it-k3s-v1343-2026-11-19), [Ray](#open--for-other-agents).
-- The following are (in progress, 2026-11-19) in the core crates:
-  - trust capping and workload-key validation;
-  - the URI-hash salt: with no salt the hash uses an empty one, so it is deterministic but guessable ([features](#rightsizer-features));
-  - the S3(b) veto rule (S3(b) now counts only the successes that fit; [core](#rightsizer-core));
-  - the `hf://` metadata cache, which serves a moving revision like `main` until eviction;
-  - local-path allowlists for input reads.
+- ~~Writes made by other processes are invisible to a running engine until `history.cache_ttl` / `decision.memo_ttl` expire (10 min).~~ — **resolved**: run markers + revalidation (`history.revalidate_s`, default 30 s) and `Engine::invalidate(key)`, bound in Python as `_core.Engine.invalidate`. Notes: [Refinement round §3](#3-cross-process-freshness).
+- ~~Trust capping and workload-key validation; the empty URI-hash salt; the S3(b) veto rule; the `hf://` metadata cache serving a moving revision; local-path allowlists for input reads.~~ — **resolved** in the refinement round (`f9acdbd`). Notes: [Refinement round](#refinement-round-safety-and-trust-gaps-left-by-the-adversarial-review) §2, §4–§8.
 - Fleet and per-estimator-version breakers are evaluated over a 31-day window of attempts that is local to the process (`rightsizer-engine/src/engine.rs`). Each replica sees only its own outcomes. Notes: [Engine behaviour](#engine-behaviour-spec-as-implemented).
 - There is no `Engine::record_decision`. The K8s webhook decides dry-run, logs the decision itself and bumps the metrics by hand. Notes: [Engine / shared changes](#engine--shared-changes-additive).
-- A run record whose `origin_prior` is present but empty (`{}`), or the wrong shape (a `ResourceSpec` instead of a flat `Requests`, which deserializes to an empty `Requests`), takes precedence over the attempt record's origin in `Engine::outcome` and `Engine::sweep`. S5 attribution then finds nothing reduced and never trips (found while seeding the K8s QA lease sweep). Today's writers copy it from the decision, so an empty one means an empty origin. Treating an empty `origin_prior` as absent would be the safer default.
+- ~~A run record whose `origin_prior` is present but empty (`{}`), or the wrong shape (a `ResourceSpec` instead of a flat `Requests`, which deserializes to an empty `Requests`), takes precedence over the attempt record's origin in `Engine::outcome` and `Engine::sweep`.~~ — **resolved** (2026-12-01): an empty `origin_prior` is treated as absent in `safety::attribute`, `Engine::outcome`, `Engine::sweep` and replay (test `empty_origin_prior_does_not_mask_attribution`). S5 attribution then finds nothing reduced and never trips (found while seeding the K8s QA lease sweep). Today's writers copy it from the decision, so an empty one means an empty origin. Treating an empty `origin_prior` as absent would be the safer default.
 - Adapters never set `RunRecord.staged_bytes`: the K8s watcher, the Prometheus importer, `apply --watch` and sacct all write `None`. Estimators then assume today's staging for past runs. Notes: [engine findings](#findings-for-other-crates).
 - The `RIGHTSIZER_DECISION` payload is defined only in Python (`rightsizer_runtime.env`). In Rust, K8s extract checks only that the variable is present. Notes: [runtime open items](#open-items-to-reconcile-with-rust).
 - The Rust `gbt` does not read the `rightsizer-trees-gpu/1` companion, so converted trees give no GPU axis. Notes: [Trees](#trees-rightsizer-models-convert), [round 3 deferred](#integration-round-3-core-set-core-features-estimators-history-engine-rsz-m0).
 
 **History**
-- sqlite always demotes enforce: `SqliteStore::shared()` is hard-coded `false`, and the `[history] durable/shared` overrides are not applied to sqlite (`rightsizer-history/src/{sqlite,factory}.rs`). Notes: [rightsizer-py notes](#notes-for-other-crates--next-round).
+- ~~sqlite always demotes enforce: `SqliteStore::shared()` is hard-coded `false`, and the `[history] durable/shared` overrides are not applied to sqlite (`rightsizer-history/src/{sqlite,factory}.rs`).~~ — **resolved** (2026-12-01): the `[history] durable/shared` overrides now reach `SqliteOptions`; the default (not shared) still demotes enforce. Notes: [rightsizer-py notes](#notes-for-other-crates--next-round).
 - Snapshots and exports have no code tokens, because the decision log does not keep them.
+- **`rsz history export` (`--jsonl` and `--parquet`) is incomplete on object stores after a compaction** (found 2026-12-01, from a comment in the Flyte e2e harness). `export_rows` reads each key with `runs(key, usize::MAX)`: the pointer's `keep_last` records plus shards above the watermark. Shards folded below the watermark (kept for the grace period) and records already moved to the daily snapshots are not exported. A complete export would merge snapshots, every remaining shard and the pointer, deduplicated. Until then, the e2e harness lists `v1/runs/` itself.
 - On object stores, `decision(id)` lists the whole `decisions/` tree. That is acceptable for `rsz explain` but not on a hot path.
 
 **Kubernetes**
@@ -58,7 +54,7 @@ Checked against the code at `6b831e5` plus the working tree on 2026-11-19.
 - The adapter does not set `manifest.extra.manifest_yaml`, so the pointer model sees a synthesized skeleton instead of the real manifest.
 
 **Slurm**
-- `rsz recommend -p slurm` passes no `PlatformModel` (`rightsizer-cli/src/adapters.rs`), although the daemon uses `SlurmPlatform`. Notes: [Integration points](#integration-points-status-after-round-3).
+- ~~`rsz recommend -p slurm` passes no `PlatformModel` (`rightsizer-cli/src/adapters.rs`), although the daemon uses `SlurmPlatform`.~~ — **resolved** (2026-12-01): the CLI builds `SlurmAdapter` + `SlurmPlatform` from `[slurm]`, as the daemon does. It still has no live inventory (no shapes or association limits unless configured).
 - The `gres/gpumem` units are unverified (no GPUs to test on); the importer assumes bytes.
 - With whole-CPU rendering and packed prices, a 1-CPU job at or below the node's memory per core (1 GiB on the 2-CPU / 2 GiB test nodes) is never reduced: the smaller request saves nothing in the model, so the decision keeps the prior and no token is issued. QA rerun: [Slurm QA](#qa-rerun-after-review-head-f9acdbd-2026-11-19-3335).
 - The first decide after a daemon start and a `scontrol reconfigure` exceeded the 1 s cli_filter deadline once on the QA cluster (1.3 s). That submission is unchanged, and the user's negative cache then skips rightsizer for 60 s. It did not reproduce in isolation.
@@ -67,7 +63,9 @@ Checked against the code at `6b831e5` plus the working tree on 2026-11-19.
 **Flyte**
 - ~~The Python Flyte backfill does not dedupe against the key's full history.~~ — **resolved**: `Engine.import_runs` (`Importer`). Notes: [Round 4 fixes](#round-4-store-options-node-agent-auth-flyte-backfill-dedupe-2026-11-19).
 - ~~`export_flyte_storage_env` exports `AWS_*` variables instead of passing storage options to Rust.~~ — **resolved**: replaced by `flyte_storage_options()` (read-only). Notes: [Round 4 fixes](#round-4-store-options-node-agent-auth-flyte-backfill-dedupe-2026-11-19).
-- The devbox end-to-end run is incomplete. Scenarios b–i, the deploy round trip and the backfill against the devbox never ran. The latest history tuning and the parent pre-warm have never run inside a task image. Notes: [Not finished](#not-finished).
+- ~~The devbox end-to-end run is incomplete.~~ — **completed 2026-12-01**: every scenario ran. Notes: [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01).
+- Cold driver pods miss the 250 ms decision budget for their first burst (39 % of scenario a's decisions fell back to the prior). Notes: [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01).
+- On OSS Flyte the in-pod org (`_U_ORG_NAME=local`) differs from the API's empty org (`default`): in-pod decisions and the `flyte.remote` backfill write different keys for the same task. Notes: [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01).
 - Scalar memory treated as enforced was checked on the devbox only; Union deployments may set other platform defaults.
 
 **Ray**
@@ -2119,13 +2117,53 @@ read that would have warmed it: 55 of 90 decisions fell back to the prior.
 
 ### Not finished
 
-The devbox run stopped after round 3 of scenario (a): the host disk filled up
-(Docker Desktop's VM disk; 263 MiB left) and Docker started returning I/O
-errors, so the devbox, its object store and the remaining scenarios (b–i,
-deploy round trip, backfill against the devbox) could not run, and the devbox
-container could not be removed. The latest Rust tuning (history read window
-`limit + limit/4`, 64 concurrent GETs) and the parent pre-warm are in the
-source and unit-tested but were never in a task image.
+~~The devbox run stopped after round 3 of scenario (a) (host disk full).~~ —
+**completed 2026-12-01**; see [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01).
+
+### Devbox end to end (2026-12-01)
+
+Every scenario ran (`RSZ_IT_FLYTE=1 tests/integration/flyte/run.sh`, prefix
+`rsz-it/m1qa6`, HEAD `d68adb1` + the harness fixes in `597727f`; results in
+`tests/infra/.state/flyte-it/results-rsz-it_m1qa6.json`). No task errors, no
+OOM-killed pods outside scenario c, no failed records, no breaker trips.
+
+| scenario | result |
+|---|---|
+| smoke | SUCCEEDED; 4 decisions |
+| a (12 demo rounds, 1,080 invocations) | all SUCCEEDED; 0 task errors, 0 OOM pods; 589 enforced changes (reductions behind the ladder, `hog_tight` increases); **418 decisions (39 %) fell back to the prior on the 250 ms budget** (below) |
+| b (1,000-way `flyte.map`, concurrency 60) | 1,000/1,000 in 410 s; 0 fallbacks, decision p50 46 ms / p99 239 ms; 954 enforced reductions, 0 OOMs; 46 held (`store_unreachable`) |
+| c (forced OOM) | reduced attempt OOMs at 512Mi, escalates to 1Gi and succeeds; `retries > 0`: OOM at the prior, not escalated (`oom_killed`) |
+| d (reusable) | no decisions (by design); records written |
+| e (pickled bundles) | SUCCEEDED after the harness registers `workflows` for pickle-by-value (the rightsized task round-trips) |
+| f (local mode) | outputs correct; nothing recorded (by design) |
+| g (deploy round trip) | `--plan` 250m → 1250m CPU; sized deploy registered 1250m/2Gi; `--restore` back to 250m/2Gi; deploy record written |
+| h (no native module) | SUCCEEDED; 3 fallbacks; child measurement still recorded |
+| i (request-only memory) | enforced pods get limit = request (768Mi/768Mi from 1Gi) |
+| backfill | 3,897 `flyte_remote` records, `verified`; re-import inserts 0 (3,897 duplicates) — but see the tenant finding below |
+| overhead | 10,000 calls: 1.9–2.5 ms per call in a fan-out, 3.4 ms p50 sequential |
+
+**Fixed during the run:**
+- Hot keys' history reads listed every shard of the last `settle` (5 min):
+  `ObjectHistoryStore::newest_shards` probes the last 10 s first
+  (`d68adb1`). Before, scenario b stalled the store for 1.5–4.5 min per wave
+  (666 children in 20 min); after, 1,000 in 410 s.
+- `rsz history import flyte --config` was swallowed by rsz's global
+  `--config`: the importer takes `--flyte-config` (`597727f`).
+
+**Open:**
+- Cold driver pods still miss the 250 ms budget for their first burst of
+  decisions (a: 39 %, e: 5/5, i: 4/8). On the host, a fresh process's first
+  decision takes ~300–400 ms against the devbox's rustfs (was 2–3.6 s before
+  the probe change), and once the history is cached 40 concurrent decisions
+  take 16 ms p50. Inside the 1-CPU driver pod it was not instrumented further.
+  The fallback is the designed S1 behaviour (decision = prior, recorded).
+- **Org mismatch on OSS Flyte**: the API reports run ids with an empty org
+  (→ tenant `default`), but the backend starts pods with
+  `_U_ORG_NAME=local`. In-pod decisions and child records use
+  `flyte://local/…`; host-side root decisions and the `flyte.remote` backfill
+  use `flyte://default/…`. The same task's history is split across two keys,
+  and the backfill does not reach the keys decisions read. Needs a decision
+  on normalization (e.g. treating `local` and empty as one org).
 
 ## Round 4: store options, node agent auth, Flyte backfill dedupe (2026-11-19)
 
@@ -2440,3 +2478,32 @@ A memo hit with no revalidation due adds one clock read (no measurable
 change; the bench's `MemoryStore` has run markers, so revalidation is on).
 The S3(b) vetoes add one pass over at most K records per evaluated
 proposal (cached per proposal, as before).
+
+## Round 5: QA rerun and fixes (2026-12-01)
+
+Every suite rerun on the current branch (logs: `tests/infra/.state/qa-1201/`,
+`tests/infra/.state/flyte-it/run-m1qa6*.log`).
+
+| suite | result |
+|---|---|
+| `cargo test --workspace` (incl. `rightsizer-py`) | 719 passed before this round's changes, all passing after (new tests below); clippy `-D warnings` clean; `cargo fmt --check` clean (new `rustfmt.toml`, max_width 160) |
+| `xtask deps-check`, `xtask schemas` | pass; checked-in schemas current |
+| Python: `rightsizer-runtime` / `rightsizer` | 804 passed / 306 passed, 169 skipped (tuner checkout absent) |
+| plugin (`tests/integration/plugin/run.sh`) | 17/17 |
+| Ray local (`RSZ_IT_RAY=1`) | 9/9 |
+| Ray Linux OOM (`RSZ_IT_RAY_LINUX=1`) | 1/1 after a harness fix: Ray 2.60's dashboard processes alone (~2.9 GB) exceeded the memory monitor's threshold in the old 3g container, so every task was OOM-killed; now 6g plus a settle wait |
+| K8s (`RSZ_IT_K8S=1 run.sh setup all`) | 38/38; webhook p99 13.3 ms (1,101 admissions) |
+| `helm_test.sh` | 10/10 |
+| Slurm (`RSZ_IT_SLURM=1`) | 35/35; daemon round trip under sbatch load p99 6.33 ms (the 20 ms target failed on 2026-11-19 at 33.5 ms: environment) |
+| Flyte devbox | every scenario: [Devbox end to end (2026-12-01)](#devbox-end-to-end-2026-12-01) |
+
+Fixes:
+- `safety::attribute`, `Engine::outcome` / `sweep`, replay: an empty `origin_prior` is no origin (`empty_origin_prior_does_not_mask_attribution`).
+- `rsz recommend|explain -p slurm` pass `SlurmPlatform` (built from `[slurm]`).
+- sqlite honours `[history] durable/shared`.
+- `ObjectHistoryStore::newest_shards`: adaptive probe LIST for hot keys (`newest_reads_match_a_full_listing_with_old_and_fresh_shards`).
+- `rsz history import flyte --flyte-config` (`history_import_flyte_passes_its_flags_through`).
+- CI: `.github/workflows/ci.yml` (rust fmt/clippy/test/xtask, python with `_core`, helm lint).
+
+New findings (open): incomplete `history export` after compaction ([History](#known-limitations--open-items)); cold-pod budget misses and the OSS org mismatch ([Flyte](#devbox-end-to-end-2026-12-01)).
+
