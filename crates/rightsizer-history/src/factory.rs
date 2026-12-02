@@ -471,7 +471,14 @@ pub async fn open(cfg: &StoreConfig) -> Result<Arc<dyn HistoryStore>, StoreError
             #[cfg(feature = "sqlite")]
             {
                 use crate::sqlite::{SqliteOptions, SqliteStore};
-                let mut o = SqliteOptions { role: cfg.role, write_version: cfg.write_version, allow_network_fs: cfg.allow_network_fs, ..Default::default() };
+                let mut o = SqliteOptions {
+                    role: cfg.role,
+                    write_version: cfg.write_version,
+                    allow_network_fs: cfg.allow_network_fs,
+                    durable: cfg.durable,
+                    shared: cfg.shared,
+                    ..Default::default()
+                };
                 if let Some(h) = &cfg.holder {
                     o.holder = h.clone();
                 }
@@ -559,7 +566,10 @@ mod tests {
         {
             let s = open(&StoreConfig::new(format!("sqlite://{}", d.path().join("h.db").display()))).await.unwrap();
             assert_eq!(s.info().backend, crate::Backend::Sqlite);
-            assert!(!s.shared());
+            assert!(s.durable() && !s.shared() && !s.info().durable_shared);
+            // `[history] durable/shared` apply to sqlite too (single-host deployments may enforce).
+            let s = open(&StoreConfig { shared: Some(true), ..StoreConfig::new(format!("sqlite://{}", d.path().join("h2.db").display())) }).await.unwrap();
+            assert!(s.durable() && s.shared() && s.info().durable_shared);
         }
         assert!(open(&StoreConfig { write_version: 9, ..StoreConfig::new("memory://") }).await.is_err());
     }

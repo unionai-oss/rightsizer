@@ -115,6 +115,11 @@ pub struct SqliteOptions {
     pub lease_ttl: Duration,
     /// Compaction holder id.
     pub holder: String,
+    /// Override durability (`[history] durable`); default: not `:memory:`.
+    pub durable: Option<bool>,
+    /// Override sharedness (`[history] shared`), e.g. a database file every
+    /// rightsizer process of a single-host deployment uses; default: not shared.
+    pub shared: Option<bool>,
 }
 
 impl Default for SqliteOptions {
@@ -126,6 +131,8 @@ impl Default for SqliteOptions {
             attempt_ttl: ATTEMPT_TTL,
             lease_ttl: Duration::from_secs(3600),
             holder: crate::default_holder(),
+            durable: None,
+            shared: None,
         }
     }
 }
@@ -269,15 +276,15 @@ impl SqliteStore {
 #[async_trait]
 impl HistoryStore for SqliteStore {
     fn info(&self) -> StoreInfo {
-        StoreInfo { backend: Backend::Sqlite, uri: self.uri.clone(), durable_shared: false }
+        StoreInfo { backend: Backend::Sqlite, uri: self.uri.clone(), durable_shared: self.durable() && self.shared() }
     }
 
     fn durable(&self) -> bool {
-        !self.uri.ends_with(":memory:")
+        self.opts.durable.unwrap_or(!self.uri.ends_with(":memory:"))
     }
 
     fn shared(&self) -> bool {
-        false
+        self.opts.shared.unwrap_or(false)
     }
 
     fn role(&self) -> Role {
