@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  rust:
+    name: rust (fmt, clippy, test, xtask)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml pins the channel and components; `rustup show` installs them.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --exclude rightsizer-py --all-targets -- -D warnings
+      - run: cargo test --workspace --exclude rightsizer-py --no-fail-fast
+      - name: dependency rules (ARCHITECTURE §3)
+        # deps-check runs `cargo tree --offline` over every crate, rightsizer-py included.
+        run: |
+          cargo fetch
+          cargo xtask deps-check
+      - name: checked-in JSON schemas are current
+        run: |
+          cargo xtask schemas
+          git diff --exit-code -- schemas
+
+  python:
+    name: python (runtime, rightsizer + _core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: python
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: environment (tests/infra/requirements-it.txt)
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv/bin/python -r tests/infra/requirements-it.txt
+          uv pip install --python .venv/bin/python jsonschema -e python/rightsizer-runtime
+      - name: build _core
+        working-directory: python/rightsizer
+        # A uv venv has no pip: maturin installs through uv.
+        run: VIRTUAL_ENV="$GITHUB_WORKSPACE/.venv" ../../.venv/bin/maturin develop --uv --release
+      - run: .venv/bin/python -m pytest -q python/rightsizer-runtime/tests
+      - run: .venv/bin/python -m pytest -q python/rightsizer/tests
+
+  helm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/rightsizer --set cluster=c
