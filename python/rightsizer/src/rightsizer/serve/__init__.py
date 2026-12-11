@@ -1,7 +1,7 @@
 """The Estimator Protocol v1 reference server (SPEC §6.3).
 
 ``rightsizer.serve`` wraps any Python callable ``ctx -> Estimate`` (or a batch
-callable) as a protocol server; ``rightsizer serve`` plugs in a model-factory
+callable) as a protocol server; ``rightsizer serve`` plugs in a RightSize Bench
 model (models.md). Standard library only.
 
     from rightsizer.serve import EstimatorServer, wrap

@@ -1,17 +1,22 @@
-# Serving model-factory models (`rightsizer.models`, `rightsizer.serve`)
+# Serving RightSize Bench models (`rightsizer.models`, `rightsizer.serve`)
 
 Status: **draft v1**. Core concepts: [SPEC.md](SPEC.md) §6 (estimators,
 Estimator Protocol). Model sources: the RightSize Bench release of
-[`unionai-oss/model-factory`](https://github.com/unionai-oss/model-factory)
-(`model-factory-resource-tuner/docs/huggingface-release.md`), published under
-`huggingface.co/unionai`, each release tagged (`k8s-2`).
+[`unionai-oss/rightsize-bench`](https://github.com/unionai-oss/rightsize-bench)
+(`docs/huggingface-release.md`; formerly `model-factory-resource-tuner` in
+[`unionai-oss/model-factory`](https://github.com/unionai-oss/model-factory)),
+published under `huggingface.co/unionai` in the
+[RightSize Bench v1](https://huggingface.co/collections/unionai/rightsize-bench-v1)
+collection, each release tagged (`k8s-2` is the pushed release; `k8s-3` is on
+`main`).
 
 ## 1. What is published, and how each is served
 
 | repo | what it is | served by rightsizer as |
 |---|---|---|
 | `unionai/rightsize-trees` | quantile trees + GPU classifier (`model.skops`), `rightsize_config.json` (feature names, quantile levels, threshold) | **converted**, not served: `rightsizer models convert` writes `rightsizer-trees/1` (+ novelty companion when present) and the Rust `gbt` estimator runs it in-process (§6.2). No Python at decision time. |
-| `unionai/rightsize-decision-qwen3-1.7b`, `-rl-qwen3-1.7b` (+ `-job-only`, `-flyte-only`; seeds as branches `seed-2`, `seed-3`) | Qwen3-1.7B torso + LoRA adapter + three pointer heads (`decision_head.safetensors`), `rightsize_config.json` (`base_model`, `max_len`, `head_dim`, `keys`, `options`, `temperatures`, `gpu_threshold`), reference `rightsize_pointer.py` | an **Estimator Protocol server** (`rightsizer serve`) that renders the context into the model's prompt, gets hidden states from a **serving backend**, applies the heads and calibration, and returns per-axis cell probabilities |
+| `unionai/rightsize-decision-qwen3-1.7b`, `-rl-qwen3-1.7b` (+ `-job-only`, `-flyte-only`; seeds as branches `seed-2`, `seed-3`) | Qwen3-1.7B torso + LoRA adapter + three pointer heads (`decision_head.safetensors`), `rightsize_config.json` (`base_model`, `max_len`, `head_dim`, `keys`, `options`, `temperatures`, `gpu_threshold`; from `k8s-3` also `readout`, `decoder` and `joint_tables`), reference `rightsize_pointer.py`, and from `k8s-3` the expected-cost tables `joint_tables.safetensors` | an **Estimator Protocol server** (`rightsizer serve`) that renders the context into the model's prompt, gets hidden states from a **serving backend**, applies the heads and calibration, and returns per-axis cell probabilities |
+| `unionai/rightsize-residual-trees` (`k8s-3`) | quantile trees of the need relative to the rule, shrunk to the rule on new code (`model.skops`, `rightsize_config.json`, standalone `rightsize_residual.py`) | not on rightsizer's serving path yet; run it through its own `rightsize_residual.py` |
 | any chat model (zero-shot teachers, SFT models that write `{"memory": …}`) | text generation | the same server with the `generate` read-out: `n` samples → empirical distribution |
 
 ## 2. Serving backends
@@ -58,6 +63,13 @@ bf16 near-ties).
   constraints, S3 and the platform's retry semantics apply. `kind = action`
   reproduces the `-argmax` rows.
 - The GPU axis uses `gpu_threshold` for "no GPU", as the reference does.
+- Releases from `k8s-3` also carry the release's own read-out in
+  `rightsize_config.json` (`readout`: the paper's recommended `joint-emp`, the
+  cost-aware `decoded`, or `argmax`, with `decoder` and the
+  `joint_tables.safetensors` tables behind the first two). rightsizer does not
+  consume those tables: `kind = demand` above is rightsizer's own
+  expected-cost decode (SPEC §7) over the same per-axis probabilities -- the
+  read-out the release calls `decoded` -- and `kind = action` is its `argmax`.
 - Provenance records the repo, revision (commit sha, not just the tag),
   backend and base model.
 

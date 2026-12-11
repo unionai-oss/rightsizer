@@ -1,4 +1,4 @@
-"""Serving model-factory models (models.md).
+"""Serving RightSize Bench models (models.md).
 
 - :mod:`.prompting` -- the tuner's prompt, ported, and ``WorkloadContext`` -> prompt;
 - :mod:`.pointer` -- pointer releases: NumPy heads, calibration, option offsets, Estimates;
