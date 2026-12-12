@@ -376,7 +376,7 @@ git switch main && git pull
 git switch -c release/v0.2.0
 
 # 1. Dependencies: no yanked versions in Cargo.lock (cargo publish warns, users see it)
-cargo package -p rightsizer-cli --no-verify --locked --allow-dirty 2>&1 | grep -i yanked || echo 'no yanked deps'
+cargo package --workspace --no-verify --locked --allow-dirty 2>&1 | grep 'is yanked' | sort -u || echo 'no yanked deps'
 cargo update -p serde -p pin-project-lite        # or whatever the line above reported
 
 # 2. Bump every version copy, refresh Cargo.lock
