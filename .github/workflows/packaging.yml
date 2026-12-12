@@ -63,18 +63,8 @@ jobs:
       - uses: actions/checkout@v4
       - id: rust
         run: echo "channel=$(python3 -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])")" >> "$GITHUB_OUTPUT"
-      - uses: PyO3/maturin-action@v1
-        with:
-          working-directory: python/rightsizer
-          rust-toolchain: ${{ steps.rust.outputs.channel }}
-          args: --release --out ../../dist
-          manylinux: auto
-      - uses: PyO3/maturin-action@v1
-        with:
-          working-directory: packaging/rightsizer-cli
-          rust-toolchain: ${{ steps.rust.outputs.channel }}
-          args: --release --out ../../dist
-          manylinux: auto
+      # Host-side builds first: the manylinux wheel builds below run in a container
+      # as root, and the dist/ they create is not writable by the runner afterwards.
       - uses: PyO3/maturin-action@v1
         with:
           working-directory: python/rightsizer
@@ -87,6 +77,19 @@ jobs:
           args: --out ../../dist
       - uses: astral-sh/setup-uv@v6
       - run: uv build python/rightsizer-runtime --out-dir dist
+      # manylinux container builds (root-owned output; only read from here on).
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: python/rightsizer
+          rust-toolchain: ${{ steps.rust.outputs.channel }}
+          args: --release --out ../../dist
+          manylinux: auto
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: packaging/rightsizer-cli
+          rust-toolchain: ${{ steps.rust.outputs.channel }}
+          args: --release --out ../../dist
+          manylinux: auto
       - run: uvx twine check dist/*
       - name: Install with uv and run
         run: |
