@@ -46,7 +46,7 @@ from ._estimator import Estimator, clear_estimators, register_estimator, registe
 from ._storage import object_store_options
 from .types import Code, Context, Decision, Estimate, Hold, Input, OutcomeReport, Prior, Resources, Source
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 # Loaded on first attribute access, never by `import rightsizer`.
 _LAZY_SUBMODULES = ("_core", "plugin", "serve", "models", "export", "flyte", "ray", "cli")

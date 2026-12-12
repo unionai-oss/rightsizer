@@ -8,24 +8,71 @@ Each platform installs only what it needs (ARCHITECTURE §1): Kubernetes and
 Slurm users never need Python; Flyte users never get Ray or `kube-rs`, and the
 reverse.
 
-rightsizer is **pre-release**: no published binaries or wheels yet — install
-from source until `0.1.0` ships.
+Packages are published from each `vX.Y.Z` tag (see
+[RELEASING.md](https://github.com/unionai-oss/rightsizer/blob/main/RELEASING.md)).
 
 ## `rsz` (Kubernetes, Slurm, plugins)
 
-```bash
-cargo install --path crates/rightsizer-cli
-```
+Pick whichever package manager you already use; they all install the same
+prebuilt binary (Linux x86_64/aarch64 with glibc 2.17+, macOS arm64/x86_64).
 
-Feature flags:
+=== "Homebrew"
 
-| flag | adds |
-|---|---|
-| `--features s3` | an S3 history store |
-| `--features remote` | the Estimator Protocol client (call served models from the CLI) |
-| `--no-default-features --features slurm` | a Slurm-only build without `kube-rs` |
+    ```bash
+    brew install unionai-oss/tap/rightsizer
+    ```
 
-Default features: `k8s`, `slurm`, `postgres`.
+=== "uv"
+
+    ```bash
+    uv tool install rightsizer-cli          # puts rsz on PATH
+    uvx --from rightsizer-cli rsz --help    # or run it without installing
+    ```
+
+=== "Debian / Ubuntu"
+
+    ```bash
+    VERSION=0.1.0  # latest: https://github.com/unionai-oss/rightsizer/releases
+    curl -fLO "https://github.com/unionai-oss/rightsizer/releases/download/v${VERSION}/rightsizer_${VERSION}_$(dpkg --print-architecture).deb"
+    sudo apt install "./rightsizer_${VERSION}_$(dpkg --print-architecture).deb"
+    ```
+
+=== "RHEL / Fedora"
+
+    ```bash
+    VERSION=0.1.0
+    sudo dnf install "https://github.com/unionai-oss/rightsizer/releases/download/v${VERSION}/rightsizer-${VERSION}-1.$(uname -m).rpm"
+    ```
+
+=== "Tarball"
+
+    ```bash
+    VERSION=0.1.0
+    TARGET=x86_64-unknown-linux-gnu   # aarch64-unknown-linux-gnu, aarch64-apple-darwin, x86_64-apple-darwin
+    curl -fL "https://github.com/unionai-oss/rightsizer/releases/download/v${VERSION}/rsz-${VERSION}-${TARGET}.tar.gz" | tar xz rsz
+    sudo install -m 0755 rsz /usr/local/bin/rsz
+    ```
+
+    Checksums: `SHA256SUMS` in the same release.
+
+=== "Cargo"
+
+    ```bash
+    cargo install rightsizer-cli --locked
+    ```
+
+    Building from source lets you choose the feature flags:
+
+    | flag | adds |
+    |---|---|
+    | `--features s3` | an S3 history store |
+    | `--features remote` | the Estimator Protocol client (call served models from the CLI) |
+    | `--no-default-features --features slurm` | a Slurm-only build without `kube-rs` |
+
+    Default features: `k8s`, `slurm`, `postgres`.
+
+The `.deb` and `.rpm` install `/usr/bin/rsz`, a stable path for the Slurm Lua
+plugins (`rsz slurm install` records the path of the `rsz` that ran it).
 
 ## Kubernetes webhook
 
@@ -43,19 +90,33 @@ and the [Kubernetes guide](platforms/kubernetes.md).
 
 ## Python package
 
+Wheels for CPython 3.10+ on Linux (x86_64, aarch64) and macOS (arm64, x86_64).
+`uv add` and `pip install` take the same names:
+
 | you use | install |
 |---|---|
-| Python API | `pip install rightsizer` |
-| Flyte v2 | `pip install 'rightsizer[flyte]'` |
-| Ray | `pip install 'rightsizer[ray]'` |
-| Model serving | `pip install 'rightsizer[serve]'` (NumPy, no torch) |
-| In-process transformers backend | `pip install 'rightsizer[torch]'` |
-| Trees conversion (`rightsizer models convert`) | `pip install 'rightsizer[trees]'` |
-| History writes through fsspec from Python workers | `pip install 'rightsizer[fsspec]'` |
+| Python API | `uv add rightsizer` |
+| Flyte v2 | `uv add 'rightsizer[flyte]'` |
+| Ray | `uv add 'rightsizer[ray]'` |
+| Model serving | `uv add 'rightsizer[serve]'` (NumPy, no torch) |
+| In-process transformers backend | `uv add 'rightsizer[torch]'` |
+| Trees conversion (`rightsizer models convert`) | `uv add 'rightsizer[trees]'` |
+| History writes through fsspec from Python workers | `uv add 'rightsizer[fsspec]'` |
+| `rsz` in the same environment | `uv add 'rightsizer[cli]'` |
+
+The `rightsizer` CLI (`rightsizer serve`, `rightsizer models …`) runs without
+installing anything:
+
+```bash
+uvx rightsizer --version
+uvx --from 'rightsizer[serve]' rightsizer serve --help
+```
 
 `import rightsizer` imports neither Flyte nor Ray. `rsz flyte …`, `rsz ray …`
-and `rsz history import flyte` delegate to the Python package when it is
-installed and print the install hint otherwise.
+and `rsz history import flyte` delegate to the Python package. They run
+`python3 -m rightsizer…` (or `$RIGHTSIZER_PYTHON`), so install `rightsizer[cli]`
+into the environment that has Flyte or Ray, or point `RIGHTSIZER_PYTHON` at its
+interpreter. Without the package they print the install hint.
 
 ## From source
 

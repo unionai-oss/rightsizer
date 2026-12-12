@@ -74,4 +74,4 @@ grid; constraints, S3 and the platform's retry semantics apply on top.
 - `rightsizer.serve.wrap(fn)`: any Python callable `ctx -> Estimate` becomes a
   conformant server (standard library only).
 - In Rust, the client is `crates/rightsizer-estimators`' `remote` module
-  (`cargo install --path crates/rightsizer-cli --features remote`).
+  (`cargo install rightsizer-cli --locked --features remote`).
