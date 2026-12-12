@@ -1,6 +1,3 @@
----
-icon: lucide/terminal
----
 
 # `rsz` CLI reference
 

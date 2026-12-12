@@ -1,0 +1,266 @@
+/* rightsizer docs: home-page hero, terminal demo and footer — layout mirrors
+   docs.hlock.ai (same Zensical theme, same hero structure, rightsizer colours). */
+
+/* Home page feature cards: a balanced 2 x 2 grid on wide screens. */
+@media screen and (min-width: 60em) {
+  .md-typeset .grid.cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Table headers: a tinted band with an accent rule, so they read as headers at a glance. */
+.md-typeset table:not([class]) th {
+  background-color: color-mix(in srgb, var(--md-primary-fg-color) 18%, transparent);
+  border-bottom: 2px solid var(--md-primary-fg-color);
+  color: var(--md-default-fg-color);
+  font-weight: 700;
+}
+
+/* Scrollbars: a muted teal on hover instead of the theme's bright accent. */
+.md-typeset pre > code:hover,
+.md-sidebar__scrollwrap:focus-within,
+.md-sidebar__scrollwrap:hover {
+  scrollbar-color: color-mix(in srgb, var(--md-primary-fg-color) 45%, transparent) #0000;
+}
+.md-typeset pre > code::-webkit-scrollbar-thumb:hover,
+.md-sidebar__scrollwrap:focus-within::-webkit-scrollbar-thumb:hover,
+.md-sidebar__scrollwrap:hover::-webkit-scrollbar-thumb:hover,
+.md-tooltip2__inner::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--md-primary-fg-color) 45%, transparent);
+}
+
+/* Footer: the logo's teal → sky gradient, drifting slowly like the animated logo. */
+.md-footer-meta {
+  --md-footer-fg-color: #fff;
+  --md-footer-fg-color--light: rgba(255, 255, 255, .92);
+  --md-footer-fg-color--lighter: rgba(255, 255, 255, .75);
+  --md-default-fg-color: #fff;
+  --md-default-fg-color--light: rgba(255, 255, 255, .92);
+  --md-typeset-a-color: #fff;
+  position: relative;
+  background-image: linear-gradient(120deg, #0f766e, #0d9488, #0284c7, #0e7490, #0f766e);
+  background-size: 300% 300%;
+  animation: rz-footer-drift 20s ease-in-out infinite;
+}
+[data-md-color-scheme="slate"] .md-footer-meta {
+  background-image: linear-gradient(120deg, #042f2e, #134e4a, #075985, #164e63, #042f2e);
+}
+.md-footer-meta::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  opacity: .45;
+  background: linear-gradient(90deg, #2dd4bf, #38bdf8, #2dd4bf);
+  background-size: 200% 100%;
+  animation: rz-footer-drift 8s linear infinite;
+}
+.md-footer-meta,
+.md-footer-meta .md-copyright,
+.md-footer-meta .md-copyright__highlight,
+.md-footer-meta .md-social__link {
+  color: rgba(255, 255, 255, .92);
+}
+.md-footer-meta.md-typeset a,
+.md-footer-meta .md-copyright a,
+.md-footer-meta .md-copyright a:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, .5);
+}
+.md-footer-meta .md-social__link svg {
+  fill: rgba(255, 255, 255, .92);
+}
+.md-footer-meta .md-social__link:hover {
+  transform: translateY(-1px);
+}
+.md-footer-meta .md-social__link:hover svg {
+  fill: #fff;
+}
+@keyframes rz-footer-drift {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-footer-meta, .md-footer-meta::before { animation: none; }
+}
+
+/* Home page hero: tagline, lead, call-to-action buttons, compact install commands. */
+/* Size the tagline from the content column (container query units), so it scales with
+   the column; the second line carries the logo's teal → sky gradient. */
+.md-content__inner {
+  container-type: inline-size;
+}
+.md-typeset .rz-tagline {
+  margin: -.2em 0 .6em;
+  text-align: center;
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.03em;
+  color: var(--md-default-fg-color);
+}
+.md-typeset .rz-tagline .rz-grad {
+  background: linear-gradient(90deg, #2dd4bf, #38bdf8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@container (min-width: 32rem) {
+  .md-typeset .rz-tagline {
+    font-size: min(2.6rem, 8cqi);
+  }
+}
+.md-typeset .rz-lead {
+  max-width: 34rem;
+  margin: 0 auto;
+  text-align: center;
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset .rz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .75rem;
+  margin: 1.6em 0 1.2em;
+}
+.md-typeset .rz-actions p {
+  display: contents;
+}
+.md-typeset .md-button.rz-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  margin: 0;
+  padding: .55em 1.3em;
+  border-radius: .7rem;
+  font-weight: 600;
+  transition: transform .15s ease, box-shadow .2s ease, background-position .4s ease,
+              border-color .2s ease, color .2s ease;
+}
+.md-typeset .md-button.rz-btn .twemoji svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+.md-typeset .md-button.rz-btn--primary {
+  border: 0;
+  color: #fff;
+  background: linear-gradient(110deg, #0d9488, #06b6d4 45%, #0284c7);
+  background-size: 160% 100%;
+  box-shadow: 0 .4rem 1.4rem -.5rem rgba(6, 182, 212, .6);
+}
+.md-typeset .md-button.rz-btn--primary:hover,
+.md-typeset .md-button.rz-btn--primary:focus {
+  color: #fff;
+  background-position: 100% 0;
+  transform: translateY(-1px);
+  box-shadow: 0 .6rem 1.8rem -.5rem rgba(6, 182, 212, .75);
+}
+.md-typeset .md-button.rz-btn--primary .twemoji {
+  transition: transform .2s ease;
+}
+.md-typeset .md-button.rz-btn--primary:hover .twemoji {
+  transform: translateX(3px);
+}
+.md-typeset .md-button.rz-btn--ghost {
+  color: var(--md-default-fg-color);
+  background: transparent;
+  border: 1px solid var(--md-default-fg-color--lighter);
+}
+.md-typeset .md-button.rz-btn--ghost:hover,
+.md-typeset .md-button.rz-btn--ghost:focus {
+  color: var(--md-default-fg-color);
+  background: color-mix(in srgb, #2dd4bf 10%, transparent);
+  border-color: #2dd4bf;
+  transform: translateY(-1px);
+}
+.md-typeset .rz-install {
+  margin: 0 0 1.6em;
+}
+
+/* Home page demo terminal: a static screenshot of a real session. Dark in both
+   color schemes, like the hero terminal on docs.hlock.ai. */
+.md-typeset .rz-demo {
+  overflow-x: clip;
+  margin-bottom: 1.6em;
+}
+.md-typeset .rz-term {
+  position: relative;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(13, 27, 30, .97), rgba(8, 15, 18, .99));
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .05);
+  overflow: hidden;
+  container-type: inline-size;
+}
+.md-typeset .rz-term::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(140deg, rgba(45, 212, 191, .7), transparent 35%, transparent 65%, rgba(56, 189, 248, .6));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.md-typeset .rz-term__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .02);
+}
+.md-typeset .rz-term__dots {
+  display: flex;
+  gap: 7px;
+}
+.md-typeset .rz-term__dots i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.md-typeset .rz-term__dots i:nth-child(1) { background: #ff5f57; }
+.md-typeset .rz-term__dots i:nth-child(2) { background: #febc2e; }
+.md-typeset .rz-term__dots i:nth-child(3) { background: #28c840; }
+.md-typeset .rz-term__title {
+  flex: 1;
+  margin-right: 46px;
+  text-align: center;
+  font: 12px var(--md-code-font-family);
+  color: #64818a;
+}
+.md-typeset .rz-term__body {
+  --cols: 78;
+  margin: 0;
+  padding: 18px 20px 22px;
+  box-sizing: content-box;
+  font-family: var(--md-code-font-family);
+  font-size: clamp(8px, (100cqi - 42px) / (var(--cols) * .6), 13px);
+  line-height: 1.6;
+  color: #cfe3e6;
+  background: none;
+  white-space: pre;
+  overflow-x: auto;
+}
+@media (max-width: 560px) {
+  .md-typeset .rz-term__body {
+    font-size: clamp(7px, (100cqi - 30px) / (var(--cols) * .6), 11px);
+    padding: 14px;
+  }
+}
+.rz-term .t-pr { color: #2dd4bf; }
+.rz-term .t-cmd { color: #fff; }
+.rz-term .t-ok { color: #4ade80; }
+.rz-term .t-warn { color: #fbbf24; }
+.rz-term .t-dim { color: #64818a; }
+.rz-term .t-mut { color: #9db8bd; }
+.rz-term .t-key { color: #67e8f9; }
+.rz-term .t-hi { color: #fff; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset .md-button.rz-btn,
+  .md-typeset .md-button.rz-btn .twemoji { transition: none; }
+}

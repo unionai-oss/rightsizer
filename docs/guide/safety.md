@@ -1,12 +1,9 @@
----
-icon: lucide/shield-check
----
 
 # The safety contract
 
 rightsizer's behaviour is defined by five invariants (SPEC §2.3). They exist
 because a resource tuner that can fail a submission is worse than no tuner:
-the full text is in [SPEC.md §2.3](../spec/SPEC.md), summarised here.
+the full text is in [SPEC.md §2.3](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/SPEC.md), summarised here.
 
 ## S1 — Inertness
 
