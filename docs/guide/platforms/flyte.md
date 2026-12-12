@@ -1,12 +1,9 @@
----
-icon: lucide/workflow
----
 
 # Flyte v2
 
 `rightsizer.flyte` sizes Flyte v2 tasks at four levels — task, environment,
 action and run — and measures children on the cluster. Details:
-[spec/flyte.md](../../spec/flyte.md).
+[the Flyte spec](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/flyte.md).
 
 ## Environments and tasks
 

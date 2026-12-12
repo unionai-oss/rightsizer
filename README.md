@@ -1,4 +1,22 @@
+<div align="center">
+
+<img src="docs/assets/logo-animated.svg" alt="rightsizer logo" width="120">
+
 # rightsizer
+
+### Right-size AI workloads before they run.
+
+**Choose memory, CPU and GPU requests from a workload's code, its inputs' metadata, its platform and its history — and enforce them under an explicit safety contract.**
+
+[**Documentation**](https://unionai-oss.github.io/rightsizer/) ·
+[Quickstart](https://unionai-oss.github.io/rightsizer/guide/quickstart/) ·
+[CLI reference](https://unionai-oss.github.io/rightsizer/reference/cli/) ·
+[Development](https://unionai-oss.github.io/rightsizer/development/) ·
+[Design specs](https://github.com/unionai-oss/rightsizer/tree/main/docs/spec)
+
+</div>
+
+---
 
 Right-size AI workloads before they run: choose memory, CPU and GPU requests
 from a workload's code, its inputs' metadata, its platform and its history.
@@ -348,6 +366,11 @@ npx skills add unionai-oss/rightsizer     # skills.sh CLI
 ```
 
 ## Development
+
+The docs site's [Development page](https://unionai-oss.github.io/rightsizer/development/)
+covers the same ground — setup, the test suites, the docs build — plus links to the
+[architecture](https://github.com/unionai-oss/rightsizer/blob/main/docs/ARCHITECTURE.md)
+and the [design specs](https://github.com/unionai-oss/rightsizer/tree/main/docs/spec).
 
 ```bash
 cargo test --workspace --exclude rightsizer-py --no-fail-fast

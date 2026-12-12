@@ -1,12 +1,9 @@
----
-icon: lucide/diamond
----
 
 # Kubernetes
 
 rightsizer reads manifests (Job, CronJob, Pod, JobSet, PyTorchJob, TrainJob,
 RayJob / RayCluster, Volcano Job), decides per container, and can run as an
-admission webhook. Details: [spec/kubernetes.md](../../spec/kubernetes.md).
+admission webhook. Details: [the Kubernetes spec](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/kubernetes.md).
 
 ## CLI
 

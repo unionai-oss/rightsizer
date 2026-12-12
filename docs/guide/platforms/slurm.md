@@ -1,12 +1,9 @@
----
-icon: lucide/terminal
----
 
 # Slurm
 
 rightsizer reads `#SBATCH` directives, decides through a daemon on the
 login/controller host, and enforces through Lua plugins with HMAC-signed
-tokens. Details: [spec/slurm.md](../../spec/slurm.md).
+tokens. Details: [the Slurm spec](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/slurm.md).
 
 ## CLI
 

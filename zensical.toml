@@ -6,6 +6,14 @@ repo_url = "https://github.com/unionai-oss/rightsizer"
 repo_name = "unionai-oss/rightsizer"
 edit_uri = "edit/main/docs/"
 copyright = """Copyright &copy; 2026 Union.ai &mdash; Apache-2.0"""
+extra_css = ["stylesheets/extra.css"]
+# The design docs live in the repo, not on the site: the Development page links
+# them on GitHub (see docs/development.md).
+exclude_docs = """
+spec/**
+ARCHITECTURE.md
+IMPLEMENTATION-NOTES.md
+"""
 
 nav = [
   { "Home" = "index.md" },
@@ -32,31 +40,18 @@ nav = [
     "reference/python-sdk.md",
     "reference/estimator-protocol.md",
   ] },
-  { "Design & spec" = [
-    "ARCHITECTURE.md",
-    "IMPLEMENTATION-NOTES.md",
-    { "Spec" = [
-      "spec/SPEC.md",
-      "spec/kubernetes.md",
-      "spec/slurm.md",
-      "spec/flyte.md",
-      "spec/ray.md",
-      "spec/plugins.md",
-      "spec/models.md",
-      "spec/launchers.md",
-      "spec/orchestrators.md",
-      "spec/managed-ml.md",
-      "spec/aws.md",
-      "spec/modal.md",
-      "spec/REVIEW-LOG.md",
-    ] },
+  { "Development" = [
+    "development.md",
   ] },
 ]
 
 [project.theme]
 language = "en"
+logo = "assets/logo-animated.svg"
+favicon = "assets/logo.svg"
 features = [
   "announce.dismiss",
+  "content.action.edit",
   "content.code.annotate",
   "content.code.copy",
   "content.code.select",
@@ -85,6 +80,8 @@ toggle.name = "Switch to light mode"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
 scheme = "default"
+primary = "deep-purple"
+accent = "purple"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
