@@ -1,4 +1,4 @@
-"""``rightsizer serve`` / ``python -m rightsizer.serve``: a model-factory model
+"""``rightsizer serve`` / ``python -m rightsizer.serve``: a RightSize Bench model
 behind the Estimator Protocol v1 (models.md §5).
 
 ::

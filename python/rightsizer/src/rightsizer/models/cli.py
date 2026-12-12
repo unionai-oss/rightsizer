@@ -16,7 +16,7 @@ import sys
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="rightsizer models", description="Convert and prepare model-factory models.")
+    p = argparse.ArgumentParser(prog="rightsizer models", description="Convert and prepare RightSize Bench models.")
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("convert", help="trees release -> rightsizer-trees/1")
     c.add_argument("repo")

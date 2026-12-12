@@ -3,7 +3,7 @@ tuner's own ``rules-sized`` / ``size-rule`` code on hand-built rows.
 
 Regenerate (needs a checkout of the resource tuner)::
 
-    TUNER_PATH=/path/to/model-factory-resource-tuner \\
+    TUNER_PATH=/path/to/rightsize-bench \\
         .venv/bin/python crates/rightsizer-estimators/tests/rules_parity_gen.py
 
 Writes ``tests/fixtures/rules_sized_parity.json``. Each case records the

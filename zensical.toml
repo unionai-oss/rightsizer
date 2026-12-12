@@ -1,0 +1,129 @@
+[project]
+site_name = "rightsizer"
+site_url = "https://unionai-oss.github.io/rightsizer/"
+site_description = "Right-size AI workloads before they run: memory, CPU and GPU requests from code, input metadata, platform and history."
+repo_url = "https://github.com/unionai-oss/rightsizer"
+repo_name = "unionai-oss/rightsizer"
+edit_uri = "edit/main/docs/"
+copyright = """Copyright &copy; 2026 Union.ai &mdash; Apache-2.0"""
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    "guide/installation.md",
+    "guide/quickstart.md",
+    "guide/configuration.md",
+  ] },
+  { "Concepts" = [
+    "guide/concepts.md",
+    "guide/safety.md",
+  ] },
+  { "Guides" = [
+    "guide/platforms/kubernetes.md",
+    "guide/platforms/slurm.md",
+    "guide/platforms/flyte.md",
+    "guide/platforms/ray.md",
+    "guide/platforms/plugins.md",
+    "guide/platforms/model-serving.md",
+    "guide/agent-skills.md",
+  ] },
+  { "Reference" = [
+    "reference/cli.md",
+    "reference/python-sdk.md",
+    "reference/estimator-protocol.md",
+  ] },
+  { "Design & spec" = [
+    "ARCHITECTURE.md",
+    "IMPLEMENTATION-NOTES.md",
+    { "Spec" = [
+      "spec/SPEC.md",
+      "spec/kubernetes.md",
+      "spec/slurm.md",
+      "spec/flyte.md",
+      "spec/ray.md",
+      "spec/plugins.md",
+      "spec/models.md",
+      "spec/launchers.md",
+      "spec/orchestrators.md",
+      "spec/managed-ml.md",
+      "spec/aws.md",
+      "spec/modal.md",
+      "spec/REVIEW-LOG.md",
+    ] },
+  ] },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "announce.dismiss",
+  "content.code.annotate",
+  "content.code.copy",
+  "content.code.select",
+  "content.footnote.tooltips",
+  "content.tabs.link",
+  "content.tooltips",
+  "navigation.expand",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs.sticky",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/unionai-oss/rightsizer"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/python"
+link = "https://pypi.org/project/rightsizer/"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.betterem = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.snippets = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}

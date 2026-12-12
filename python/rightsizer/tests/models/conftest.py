@@ -2,7 +2,7 @@
 
 - ``src/`` goes on ``sys.path`` (the package is assembled later).
 - The tuner checkout (for golden tests) is ``$RIGHTSIZER_TUNER_PATH`` or the
-  model-factory clone used during development; tests that need it skip
+  rightsize-bench clone used during development; tests that need it skip
   without it.
 - The Qwen3 tokenizer comes from ``$RIGHTSIZER_TEST_TOKENIZER`` (a directory
   with ``tokenizer.json`` + ``tokenizer_config.json``) or the Hub
@@ -22,7 +22,7 @@ if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
 _DEFAULT_TUNER = ("/private/tmp/claude-502/-Users-nielsbantilan-git-rightsizer/a3735c47-1f4a-42e4-9832-2a3282dcc6c0/"
-                  "scratchpad/model-factory/model-factory-resource-tuner")
+                  "scratchpad/rightsize-bench")
 TUNER = os.environ.get("RIGHTSIZER_TUNER_PATH", _DEFAULT_TUNER)
 
 

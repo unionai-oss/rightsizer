@@ -16,7 +16,11 @@ failures).
 The design is in [`docs/spec/`](docs/spec/SPEC.md); the code layout and its
 boundaries in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); decisions,
 deviations and open items in
-[`docs/IMPLEMENTATION-NOTES.md`](docs/IMPLEMENTATION-NOTES.md).
+[`docs/IMPLEMENTATION-NOTES.md`](docs/IMPLEMENTATION-NOTES.md). The full docs
+site (built with [Zensical](https://zensical.org), deployed from
+[`.github/workflows/docs.yml`](.github/workflows/docs.yml)) is at
+**<https://unionai-oss.github.io/rightsizer/>** — getting started, concepts,
+a guide per platform, CLI/SDK/protocol reference, and the spec.
 
 **Status:** pre-release (`0.1.0.dev0`, milestones M0–M3 implemented; no
 published binaries or wheels yet). See [Status and limitations](#status-and-limitations).
@@ -31,7 +35,7 @@ published binaries or wheels yet). See [Status and limitations](#status-and-limi
 | **Ray** | `rightsizer.ray`: `remote`, `rightsize`, `sized` (actors), `data.map_batches`, job submission (`rsz ray submit`), in-task measurement | unit tests; local Ray 2.60 head (10k-task fan-out); Linux container for Ray's OOM path |
 | **Any Python code** | `rightsizer.recommend` / `outcome` / `decide_group`, `rightsizer.Engine` | unit tests |
 | **Other schedulers** | out-of-process plugins (`rsz-plugin-<kind>`, JSON-RPC `rightsizer-plugin/1` over stdio) and shims talking to `rsz serve` over a Unix socket or HTTP; `rsz plugin list` / `check NAME` | conformance suite; `examples/plugins/rsz-plugin-nomad-demo` end to end |
-| **Model serving** | `rightsizer serve` (Estimator Protocol v1) for model-factory models via vLLM, SGLang, transformers or an OpenAI-compatible endpoint; `rightsizer.serve` to wrap any callable; `rightsizer models convert` (trees) | unit tests; vLLM on a tiny model; SGLang mocked |
+| **Model serving** | `rightsizer serve` (Estimator Protocol v1) for RightSize Bench models via vLLM, SGLang, transformers or an OpenAI-compatible endpoint; `rightsizer.serve` to wrap any callable; `rightsizer models convert` (trees) | unit tests; vLLM on a tiny model; SGLang mocked |
 
 Not implemented yet (spec milestones A, M4–M7): `rsz audit`, `rsz suggest`,
 `rsz mcp`, managed clouds (SageMaker, Batch, Modal, Vertex AI, Azure ML,
@@ -277,6 +281,11 @@ The Python engine has the Estimator Protocol client built in; `rsz` needs
 member (the chain above ends at the prior). See [models.md](docs/spec/models.md)
 and `python -m rightsizer.serve --help`.
 
+The models come from the [RightSize Bench](https://github.com/unionai-oss/rightsize-bench)
+repo (training, benches and datasets), published as the
+[RightSize Bench v1 collection](https://huggingface.co/collections/unionai/rightsize-bench-v1)
+on Hugging Face.
+
 ## Stores and credentials
 
 `history.uri` (or `--store`, or `RIGHTSIZER__HISTORY__URI`):
@@ -325,6 +334,18 @@ Other limitations worth knowing before use (full, current list:
   run on 2026-11-19 before this round's changes; see
   [ARCHITECTURE §6](docs/ARCHITECTURE.md#6-testing-strategy) for how to run
   each suite.
+
+## Agent skills
+
+[`skills/rightsizer/`](skills/rightsizer) is an agent skill (the `SKILL.md`
+format shared by Claude Code, Codex, pi, OpenCode and the skills.sh CLI) that
+teaches coding agents the CLI, the SDK, every platform, the safety contract
+and the served models:
+
+```bash
+npx skills add unionai-oss/rightsizer     # skills.sh CLI
+./skills/install.sh                       # or: copy into every harness dir on this machine
+```
 
 ## Development
 
