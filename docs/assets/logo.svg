@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="rightsizer">
   <!-- rightsizer: resource requests, right-sized to the target. The prior requests
        (translucent bars) overshoot; the recommendation lands exactly on the target,
-       under a spark and a soft glow. -->
+       under a soft glow. -->
   <defs>
     <linearGradient id="rz-body" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#8b5cf6"/>
@@ -39,6 +39,5 @@
   <!-- target: soft glow under a crisp dashed line, spark at the top -->
   <line x1="31" y1="13" x2="31" y2="51" stroke="#fbbf24" stroke-width="4.5" stroke-linecap="round" opacity=".28"/>
   <line x1="31" y1="13" x2="31" y2="51" stroke="#fbbf24" stroke-width="2" stroke-dasharray="3 3.5" stroke-linecap="round" opacity=".95"/>
-  <path d="M31 7.6 Q31.9 9.6 33.9 10.5 Q31.9 11.4 31 13.4 Q30.1 11.4 28.1 10.5 Q30.1 9.6 31 7.6 Z" fill="#fde68a"/>
   <circle cx="31" cy="44" r="3.6" fill="#fff" filter="url(#rz-knob)"/>
 </svg>
