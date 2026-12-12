@@ -1,6 +1,3 @@
----
-icon: lucide/file-code
----
 
 # Python SDK reference
 

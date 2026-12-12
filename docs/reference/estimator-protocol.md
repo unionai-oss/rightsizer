@@ -1,6 +1,3 @@
----
-icon: lucide/plug
----
 
 # Estimator Protocol v1
 

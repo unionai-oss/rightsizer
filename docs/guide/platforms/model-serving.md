@@ -1,6 +1,3 @@
----
-icon: lucide/brain-circuit
----
 
 # Model serving
 
@@ -8,7 +5,7 @@ The [RightSize Bench](https://github.com/unionai-oss/rightsize-bench)
 experiments decide which kind of model should do the sizing; its
 [v1 collection on Hugging Face](https://huggingface.co/collections/unionai/rightsize-bench-v1)
 publishes the dataset (`unionai/rightsize-bench`) and the models. rightsizer
-runs them two ways. Details: [spec/models.md](../../spec/models.md).
+runs them two ways. Details: [the models spec](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/models.md).
 
 ## Pointer decision models — served
 

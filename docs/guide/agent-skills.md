@@ -1,6 +1,3 @@
----
-icon: lucide/bot
----
 
 # Agent skills
 

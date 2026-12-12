@@ -1,11 +1,8 @@
----
-icon: lucide/radius
----
 
 # Ray
 
 `rightsizer.ray` sizes and measures Ray work: remote functions, actors and Ray
-Data. Details: [spec/ray.md](../../spec/ray.md).
+Data. Details: [the Ray spec](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/ray.md).
 
 ## Remote functions
 

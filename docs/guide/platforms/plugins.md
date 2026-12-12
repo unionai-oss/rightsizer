@@ -1,13 +1,10 @@
----
-icon: lucide/puzzle
----
 
 # Plugins and the daemon
 
 Schedulers rightsizer does not speak natively can still use it two ways:
 **out-of-process plugins** (rightsizer calls your executable) and **shims**
 (your code calls the `rsz serve` daemon). Details:
-[spec/plugins.md](../../spec/plugins.md).
+[the plugin spec](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/plugins.md).
 
 ## Out-of-process plugins
 
