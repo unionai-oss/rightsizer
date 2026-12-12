@@ -72,7 +72,7 @@ SkyPilot, dstack, Metaflow, Airflow: not implemented.
 ## Sizing models from the CLI
 
 A served model joins the chain as a remote member (needs
-`cargo install --path crates/rightsizer-cli --features remote`; the Python
+`cargo install rightsizer-cli --locked --features remote`; the Python
 engine has the client built in):
 
 ```toml

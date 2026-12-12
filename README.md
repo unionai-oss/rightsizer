@@ -50,20 +50,23 @@ the reverse.
 
 | you use | install |
 |---|---|
-| Kubernetes, Slurm, plugins | the `rsz` binary only: `cargo install --path crates/rightsizer-cli` (add `--features s3` for an S3 history store; `--no-default-features --features slurm` for a Slurm-only build without `kube-rs`) |
+| Kubernetes, Slurm, plugins | the `rsz` binary only: `brew install unionai-oss/tap/rightsizer`, `uv tool install rightsizer-cli`, the `.deb`/`.rpm`/tarball from [GitHub releases](https://github.com/unionai-oss/rightsizer/releases), or `cargo install rightsizer-cli --locked` (add `--features s3` for an S3 history store; `--no-default-features --features slurm` for a Slurm-only build without `kube-rs`) |
 | Kubernetes webhook | the Helm chart `deploy/helm/rightsizer` (image `ghcr.io/unionai-oss/rsz`) |
-| Python API | `pip install rightsizer` |
-| Flyte v2 | `pip install 'rightsizer[flyte]'` |
-| Ray | `pip install 'rightsizer[ray]'` |
-| Model serving | `pip install 'rightsizer[serve]'` (NumPy, no torch); `'rightsizer[torch]'` for the in-process transformers backend; `'rightsizer[trees]'` for `rightsizer models convert` |
-| Estimator Protocol client in `rsz` | `cargo install --path crates/rightsizer-cli --features remote` |
-| History writes through fsspec from Python workers | `pip install 'rightsizer[fsspec]'` |
+| Python API | `uv add rightsizer` (or `pip install rightsizer`) |
+| Flyte v2 | `uv add 'rightsizer[flyte]'` |
+| Ray | `uv add 'rightsizer[ray]'` |
+| Model serving | `uv add 'rightsizer[serve]'` (NumPy, no torch); `'rightsizer[torch]'` for the in-process transformers backend; `'rightsizer[trees]'` for `rightsizer models convert`; or without installing: `uvx --from 'rightsizer[serve]' rightsizer serve` |
+| Estimator Protocol client in `rsz` | `cargo install rightsizer-cli --locked --features remote` |
+| History writes through fsspec from Python workers | `uv add 'rightsizer[fsspec]'` |
 
 `import rightsizer` imports neither Flyte nor Ray. `rsz flyte …`,
 `rsz ray …` and `rsz history import flyte` delegate to the Python package
 when it is installed and print the install hint otherwise.
+`uv add 'rightsizer[cli]'` puts `rsz` in the same environment.
 
-From source (until wheels are published):
+Releases: [RELEASING.md](RELEASING.md).
+
+From source:
 
 ```bash
 cargo build -p rightsizer-cli                       # target/debug/rsz

@@ -25,10 +25,10 @@ in place (inertness, S1).
 Two ways in:
 
 - **`rsz`** — the CLI (Kubernetes, Slurm, daemon, history tools). Install:
-  `cargo install --path crates/rightsizer-cli` (pre-release: no published
-  binaries yet; add `--features s3` for object stores, `--features remote` to
-  call served models).
-- **`rightsizer`** — the Python package (`pip install rightsizer`, extras
+  `brew install unionai-oss/tap/rightsizer`, `uv tool install rightsizer-cli`,
+  or `cargo install rightsizer-cli --locked` (add `--features s3` for object
+  stores, `--features remote` to call served models).
+- **`rightsizer`** — the Python package (`uv add rightsizer` / `pip install rightsizer`, extras
   `[flyte]`, `[ray]`, `[serve]`, `[torch]`, `[trees]`), for Python-native
   platforms and the model stack.
 

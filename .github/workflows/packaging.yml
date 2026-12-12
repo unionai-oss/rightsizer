@@ -1,0 +1,111 @@
+name: packaging
+
+# Catches a broken release in review rather than at tag time. On PRs that touch
+# versions, manifests or release tooling (and on main), it checks that every
+# version copy agrees, that all nine crates package and build from their packaged
+# sources (`cargo publish --workspace --dry-run`), and that the three PyPI packages
+# build, pass `twine check`, install with uv and run (`rsz`, `rightsizer`, `uvx`).
+# release.yml does the full multi-platform build; this is the cheap Linux subset.
+
+on:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "crates/*/Cargo.toml"
+      - "crates/rightsizer-slurm/lua/**"
+      - "python/*/pyproject.toml"
+      - "python/*/src/*/__init__.py"
+      - "packaging/**"
+      - "deploy/helm/rightsizer/Chart.yaml"
+      - "scripts/set_version.py"
+      - "scripts/publish_crates.py"
+      - "scripts/homebrew_formula.py"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/packaging.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  crates:
+    name: versions + cargo publish --dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versions agree
+        run: python3 scripts/set_version.py --check
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: packaging
+      # Packages every publishable crate and builds each against the others'
+      # packaged sources (rightsizer-py and xtask are publish = false).
+      - run: cargo publish --workspace --dry-run --locked
+
+  python:
+    name: wheels + sdists + uv smoke test (linux x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - id: rust
+        run: echo "channel=$(python3 -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])")" >> "$GITHUB_OUTPUT"
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: python/rightsizer
+          rust-toolchain: ${{ steps.rust.outputs.channel }}
+          args: --release --out ../../dist
+          manylinux: auto
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: packaging/rightsizer-cli
+          rust-toolchain: ${{ steps.rust.outputs.channel }}
+          args: --release --out ../../dist
+          manylinux: auto
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: python/rightsizer
+          command: sdist
+          args: --out ../../dist
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: packaging/rightsizer-cli
+          command: sdist
+          args: --out ../../dist
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build python/rightsizer-runtime --out-dir dist
+      - run: uvx twine check dist/*
+      - name: Install with uv and run
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 scripts/set_version.py --check)
+          uv venv "$RUNNER_TEMP/venv" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" dist/*.whl
+          whl=$(ls "$PWD"/dist/rightsizer_cli-*.whl | head -1)
+          cd "$RUNNER_TEMP"
+          venv/bin/rightsizer --version
+          venv/bin/rsz --version | grep -q "$VERSION"
+          venv/bin/python -c "import rightsizer, rightsizer_runtime; assert rightsizer.__version__ == rightsizer_runtime.__version__"
+          uvx --from "$whl" rsz --version
+      - name: Homebrew formula renders
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 scripts/set_version.py --print)
+          for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
+            echo "$(echo "$t" | sha256sum | cut -d' ' -f1)  rsz-$VERSION-$t.tar.gz"
+          done > "$RUNNER_TEMP/SHA256SUMS"
+          python3 scripts/homebrew_formula.py "$VERSION" "$RUNNER_TEMP/SHA256SUMS" > "$RUNNER_TEMP/rightsizer.rb"
+          ruby -c "$RUNNER_TEMP/rightsizer.rb"

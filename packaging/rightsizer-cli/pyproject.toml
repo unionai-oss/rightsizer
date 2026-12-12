@@ -1,0 +1,34 @@
+# `rsz` as a PyPI package, for `uv tool install rightsizer-cli`,
+# `uvx --from rightsizer-cli rsz …` and `pip install 'rightsizer[cli]'`.
+#
+# maturin `bindings = "bin"` packs the compiled `rsz` executable into a
+# platform wheel (py3-none-<platform>), the way ruff and uv ship their CLIs.
+# There is no Python code here: the Python API is the `rightsizer` package.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "rightsizer-cli"
+# Read by maturin from crates/rightsizer-cli (the Cargo workspace version).
+dynamic = ["version"]
+description = "rsz: right-size AI workload resource requests on Kubernetes, Slurm and plugin schedulers (prebuilt binary)."
+readme = "README.md"
+requires-python = ">=3.8"
+license = "Apache-2.0"
+keywords = ["kubernetes", "slurm", "gpu", "rightsizing", "cli"]
+classifiers = [
+    "Environment :: Console",
+    "Programming Language :: Rust",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+]
+
+[project.urls]
+Homepage = "https://unionai-oss.github.io/rightsizer/"
+Source = "https://github.com/unionai-oss/rightsizer"
+Issues = "https://github.com/unionai-oss/rightsizer/issues"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "../../crates/rightsizer-cli/Cargo.toml"
