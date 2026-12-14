@@ -26,7 +26,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-rc.1"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -38,14 +38,14 @@ publish = true
 
 [workspace.dependencies]
 # ── workspace crates ────────────────────────────────────────────────────
-rightsizer-core = { path = "crates/rightsizer-core", version = "=0.1.0" }
-rightsizer-features = { path = "crates/rightsizer-features", version = "=0.1.0", default-features = false }
-rightsizer-estimators = { path = "crates/rightsizer-estimators", version = "=0.1.0", default-features = false }
-rightsizer-history = { path = "crates/rightsizer-history", version = "=0.1.0", default-features = false }
-rightsizer-engine = { path = "crates/rightsizer-engine", version = "=0.1.0", default-features = false }
-rightsizer-plugin = { path = "crates/rightsizer-plugin", version = "=0.1.0" }
-rightsizer-k8s = { path = "crates/rightsizer-k8s", version = "=0.1.0", default-features = false }
-rightsizer-slurm = { path = "crates/rightsizer-slurm", version = "=0.1.0" }
+rightsizer-core = { path = "crates/rightsizer-core", version = "=0.1.0-rc.1" }
+rightsizer-features = { path = "crates/rightsizer-features", version = "=0.1.0-rc.1", default-features = false }
+rightsizer-estimators = { path = "crates/rightsizer-estimators", version = "=0.1.0-rc.1", default-features = false }
+rightsizer-history = { path = "crates/rightsizer-history", version = "=0.1.0-rc.1", default-features = false }
+rightsizer-engine = { path = "crates/rightsizer-engine", version = "=0.1.0-rc.1", default-features = false }
+rightsizer-plugin = { path = "crates/rightsizer-plugin", version = "=0.1.0-rc.1" }
+rightsizer-k8s = { path = "crates/rightsizer-k8s", version = "=0.1.0-rc.1", default-features = false }
+rightsizer-slurm = { path = "crates/rightsizer-slurm", version = "=0.1.0-rc.1" }
 
 # ── core set (pure) ─────────────────────────────────────────────────────
 serde = { version = "1.0.229", features = ["derive"] }
