@@ -196,9 +196,10 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           for pair in amd64:x86_64-unknown-linux-gnu arm64:aarch64-unknown-linux-gnu; do
-            # nfpm expands ${ARCH}, ${VERSION} and ${RSZ_BIN} in packaging/nfpm.yaml.
-            export ARCH=${pair%%:*} RSZ_BIN="stage/${pair%%:*}/rsz" VERSION
-            mkdir -p "stage/$ARCH" && tar -C "stage/$ARCH" -xzf "bin/rsz-$VERSION-${pair#*:}.tar.gz" rsz
+            # nfpm expands ${ARCH} and ${VERSION} in packaging/nfpm.yaml, and reads
+            # the binary from stage/rsz (src paths are not expanded).
+            export ARCH=${pair%%:*} VERSION
+            rm -rf stage && mkdir -p stage && tar -C stage -xzf "bin/rsz-$VERSION-${pair#*:}.tar.gz" rsz
             for format in deb rpm; do
               nfpm package -f packaging/nfpm.yaml -p "$format" -t dist/
             done
