@@ -12,7 +12,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 keywords = ["kubernetes", "slurm", "flyte", "ray", "gpu", "rightsizing"]
-dependencies = ["rightsizer-runtime==0.1.0"]
+dependencies = ["rightsizer-runtime==0.1.0rc1"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Rust",
@@ -25,9 +25,9 @@ classifiers = [
 flyte = ["flyte>=2.13,<2.14"]
 ray = ["ray>=2.60"]
 # History writes through fsspec (rightsizer-runtime's writer).
-fsspec = ["rightsizer-runtime[fsspec]==0.1.0"]
+fsspec = ["rightsizer-runtime[fsspec]==0.1.0rc1"]
 # The `rsz` binary in the same environment (rsz flyte|ray delegate to this package).
-cli = ["rightsizer-cli==0.1.0"]
+cli = ["rightsizer-cli==0.1.0rc1"]
 # Model serving (models.md; see src/rightsizer/models/DEPENDENCIES.md).
 # rightsizer serve with --backend vllm | sglang | openai: NumPy heads, no torch.
 serve = [
