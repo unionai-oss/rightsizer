@@ -230,8 +230,10 @@ jobs:
           path: dist
           merge-multiple: true
       - uses: astral-sh/setup-uv@v6
+      # rightsizer*.tar.gz: the three sdists, not the rsz-*.tar.gz binary tarballs
+      # (twine rejects those as sdists with more than one top-level member).
       - name: twine check
-        run: uvx twine check dist/*.whl dist/*.tar.gz
+        run: uvx twine check dist/*.whl dist/rightsizer*.tar.gz
       - name: Every expected artifact is present
         env:
           VERSION: ${{ needs.version.outputs.version }}
