@@ -4,11 +4,15 @@ build-backend = "maturin"
 
 [project]
 name = "rightsizer"
-version = "0.1.0.dev0"
+# Read by maturin from the Cargo workspace ([workspace.package].version), the single
+# source of truth. Bump every copy with `python scripts/set_version.py X.Y.Z`.
+dynamic = ["version"]
 description = "Size AI workload resource requests before they run (native core + typed Python API)."
+readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
-dependencies = ["rightsizer-runtime==0.1.0.dev0"]
+license = "Apache-2.0"
+keywords = ["kubernetes", "slurm", "flyte", "ray", "gpu", "rightsizing"]
+dependencies = ["rightsizer-runtime==0.1.0"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Rust",
@@ -21,7 +25,9 @@ classifiers = [
 flyte = ["flyte>=2.13,<2.14"]
 ray = ["ray>=2.60"]
 # History writes through fsspec (rightsizer-runtime's writer).
-fsspec = ["rightsizer-runtime[fsspec]==0.1.0.dev0"]
+fsspec = ["rightsizer-runtime[fsspec]==0.1.0"]
+# The `rsz` binary in the same environment (rsz flyte|ray delegate to this package).
+cli = ["rightsizer-cli==0.1.0"]
 # Model serving (models.md; see src/rightsizer/models/DEPENDENCIES.md).
 # rightsizer serve with --backend vllm | sglang | openai: NumPy heads, no torch.
 serve = [
@@ -49,6 +55,12 @@ trees = [
 export = ["numpy>=1.26", "scikit-learn>=1.5"]
 export-lightgbm = ["rightsizer[export]", "lightgbm>=4"]
 test = ["pytest>=7", "pytest-asyncio>=0.23", "jsonschema>=4", "pyarrow>=14"]
+
+[project.urls]
+Homepage = "https://unionai-oss.github.io/rightsizer/"
+Documentation = "https://unionai-oss.github.io/rightsizer/"
+Source = "https://github.com/unionai-oss/rightsizer"
+Issues = "https://github.com/unionai-oss/rightsizer/issues"
 
 [project.scripts]
 rightsizer = "rightsizer.cli:main"

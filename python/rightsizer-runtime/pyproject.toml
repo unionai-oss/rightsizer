@@ -1,20 +1,25 @@
 [build-system]
-requires = ["hatchling>=1.18"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "rightsizer-runtime"
-version = "0.1.0.dev0"
+# Kept equal to the Cargo workspace version by scripts/set_version.py.
+version = "0.1.0"
 description = "Pure-Python runtime for rightsizer: policy model, measurement, RunRecord writer."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 dependencies = []
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
 ]
+
+[project.urls]
+Homepage = "https://unionai-oss.github.io/rightsizer/"
+Source = "https://github.com/unionai-oss/rightsizer"
 
 [project.optional-dependencies]
 fsspec = ["fsspec>=2023.1"]

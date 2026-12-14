@@ -1,0 +1,506 @@
+name: release
+
+# One tag, every channel. Pushing vX.Y.Z (after `python scripts/set_version.py X.Y.Z`
+# is merged) builds `rsz` and the Python packages once per platform, verifies them,
+# then publishes:
+#
+#   PyPI        rightsizer-runtime  pure Python (hatchling)
+#               rightsizer-cli      the `rsz` binary as a platform wheel (maturin bin):
+#                                   `uv tool install rightsizer-cli`, `uvx --from rightsizer-cli rsz`
+#               rightsizer          Python API + PyO3 core (maturin, abi3 cp310+):
+#                                   `uv add rightsizer`, `uvx rightsizer`
+#   crates.io   rightsizer-core … rightsizer-cli (9 crates, dependency order)
+#   GitHub      release with rsz tarballs, .deb/.rpm, wheels, sdists, SHA256SUMS
+#   ghcr.io     ghcr.io/unionai-oss/rsz:X.Y.Z (the Helm chart's image), multi-arch
+#   Homebrew    unionai-oss/homebrew-tap Formula/rightsizer.rb (stable releases only)
+#
+# The `rsz` in the tarballs, .deb/.rpm, image and Homebrew is the binary from the
+# rightsizer-cli wheel of the same platform: one build per platform, packaged five ways.
+#
+# Manual runs default to a dry run: build and verify everything, `cargo publish
+# --dry-run` the first pending crate, build the image without pushing, render the
+# formula, and stop. RELEASING.md is the runbook (first-time setup included).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and verify only: publish nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Publish jobs run on a tag push, or on a manual run with dry_run unchecked.
+  PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      py_version: ${{ steps.version.outputs.py_version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      rust: ${{ steps.version.outputs.rust }}
+      publish: ${{ env.PUBLISH }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # A tag that disagrees with the version would publish a release nobody can
+      # trace back to a commit, so fail loudly instead.
+      - id: version
+        name: Versions agree (and match the tag)
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION=$(python scripts/set_version.py --check "$GITHUB_REF_NAME")
+          else
+            VERSION=$(python scripts/set_version.py --check)
+          fi
+          PY_VERSION=$(python -c "import sys; sys.path.insert(0, 'scripts'); import set_version; print(set_version.pep440('$VERSION'))")
+          RUST=$(python -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])")
+          PRERELEASE=$([[ "$VERSION" == *-* ]] && echo true || echo false)
+          {
+            echo "version=$VERSION"
+            echo "py_version=$PY_VERSION"
+            echo "prerelease=$PRERELEASE"
+            echo "rust=$RUST"
+          } >> "$GITHUB_OUTPUT"
+          echo "::notice::building $VERSION (PyPI $PY_VERSION, prerelease=$PRERELEASE, rust $RUST, publish=$PUBLISH)"
+
+  # ── build ──────────────────────────────────────────────────────────────
+  wheels:
+    name: Wheel ${{ matrix.package.name }} (${{ matrix.platform.name }})
+    needs: version
+    runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - { name: rightsizer, dir: python/rightsizer }
+          - { name: rightsizer-cli, dir: packaging/rightsizer-cli }
+        # Native runners everywhere: no cross toolchains (ring and the bundled
+        # sqlite compile C), and every binary is smoke-tested where it was built.
+        platform:
+          - { name: linux-x86_64, os: ubuntu-latest, triple: x86_64-unknown-linux-gnu }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm, triple: aarch64-unknown-linux-gnu }
+          - { name: macos-arm64, os: macos-15, triple: aarch64-apple-darwin }
+          - { name: macos-x86_64, os: macos-15-intel, triple: x86_64-apple-darwin }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Linux builds run in the manylinux2014 container (glibc 2.17), so the
+      # wheels and the rsz extracted from them run on any glibc distro since ~2014.
+      - uses: PyO3/maturin-action@v1
+        env:
+          # ring needs __ARM_ARCH, which some manylinux aarch64 gcc builds don't
+          # define; only the aarch64-linux target reads this variable.
+          CFLAGS_aarch64_unknown_linux_gnu: -D__ARM_ARCH=8
+        with:
+          working-directory: ${{ matrix.package.dir }}
+          target: ${{ matrix.platform.triple }}
+          rust-toolchain: ${{ needs.version.outputs.rust }}
+          args: --profile dist --out dist
+          manylinux: auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.package.name }}-${{ matrix.platform.name }}
+          path: ${{ matrix.package.dir }}/dist/*.whl
+          if-no-files-found: error
+      # rightsizer-cli only: lift rsz out of the wheel into the release tarball.
+      - name: rsz tarball
+        if: matrix.package.name == 'rightsizer-cli'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TRIPLE: ${{ matrix.platform.triple }}
+        run: |
+          set -euo pipefail
+          python -m zipfile -e ${{ matrix.package.dir }}/dist/*.whl wheel
+          stage="rsz-$VERSION-$TRIPLE"
+          mkdir -p "$stage" bin
+          cp wheel/*.data/scripts/rsz "$stage/rsz"
+          chmod 0755 "$stage/rsz"
+          "$stage/rsz" --version | tee /dev/stderr | grep -q "$VERSION"
+          cp LICENSE README.md "$stage/"
+          # Flat archive: `tar xzf … && ./rsz`; Homebrew installs `rsz` from it.
+          tar -C "$stage" -czf "bin/$stage.tar.gz" rsz LICENSE README.md
+      - uses: actions/upload-artifact@v4
+        if: matrix.package.name == 'rightsizer-cli'
+        with:
+          name: bin-${{ matrix.platform.name }}
+          path: bin/*.tar.gz
+          if-no-files-found: error
+
+  sdists:
+    name: Source distributions + rightsizer-runtime
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: python/rightsizer
+          command: sdist
+          args: --out ../../dist
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: packaging/rightsizer-cli
+          command: sdist
+          args: --out ../../dist
+      - uses: astral-sh/setup-uv@v6
+      - name: rightsizer-runtime (sdist + wheel)
+        run: uv build python/rightsizer-runtime --out-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdists
+          path: dist/*
+          if-no-files-found: error
+
+  linux-packages:
+    name: .deb + .rpm
+    needs: [version, wheels]
+    runs-on: ubuntu-latest
+    env:
+      NFPM_VERSION: "2.43.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-linux-*
+          path: bin
+          merge-multiple: true
+      - name: Install nfpm
+        run: |
+          set -euo pipefail
+          curl -fsSL -o nfpm.tar.gz "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          tar xzf nfpm.tar.gz nfpm && sudo mv nfpm /usr/local/bin/ && nfpm --version
+      - name: Package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for pair in amd64:x86_64-unknown-linux-gnu arm64:aarch64-unknown-linux-gnu; do
+            # nfpm expands ${ARCH}, ${VERSION} and ${RSZ_BIN} in packaging/nfpm.yaml.
+            export ARCH=${pair%%:*} RSZ_BIN="stage/${pair%%:*}/rsz" VERSION
+            mkdir -p "stage/$ARCH" && tar -C "stage/$ARCH" -xzf "bin/rsz-$VERSION-${pair#*:}.tar.gz" rsz
+            for format in deb rpm; do
+              nfpm package -f packaging/nfpm.yaml -p "$format" -t dist/
+            done
+          done
+          ls -l dist
+      - name: Install the .deb and run it
+        run: |
+          sudo apt-get install -y ./dist/rightsizer_*_amd64.deb
+          rsz --version
+          sudo apt-get remove -y rightsizer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/*
+          if-no-files-found: error
+
+  # ── verify ─────────────────────────────────────────────────────────────
+  verify:
+    name: Verify distributions
+    needs: [version, wheels, sdists, linux-packages]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: src }
+      # Every artifact so far: wheels-*, bin-*, sdists, linux-packages.
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: astral-sh/setup-uv@v6
+      - name: twine check
+        run: uvx twine check dist/*.whl dist/*.tar.gz
+      - name: Every expected artifact is present
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PY: ${{ needs.version.outputs.py_version }}
+        run: |
+          set -euo pipefail
+          ls -l dist
+          missing=0
+          for pattern in \
+            "rightsizer-${PY}.tar.gz" \
+            "rightsizer-${PY}-cp310-abi3-manylinux*x86_64*.whl" \
+            "rightsizer-${PY}-cp310-abi3-manylinux*aarch64*.whl" \
+            "rightsizer-${PY}-cp310-abi3-macosx*arm64*.whl" \
+            "rightsizer-${PY}-cp310-abi3-macosx*x86_64*.whl" \
+            "rightsizer_cli-${PY}.tar.gz" \
+            "rightsizer_cli-${PY}-py3-none-manylinux*x86_64*.whl" \
+            "rightsizer_cli-${PY}-py3-none-manylinux*aarch64*.whl" \
+            "rightsizer_cli-${PY}-py3-none-macosx*arm64*.whl" \
+            "rightsizer_cli-${PY}-py3-none-macosx*x86_64*.whl" \
+            "rightsizer_runtime-${PY}.tar.gz" \
+            "rightsizer_runtime-${PY}-py3-none-any.whl" \
+            "rsz-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            "rsz-${VERSION}-aarch64-unknown-linux-gnu.tar.gz" \
+            "rsz-${VERSION}-aarch64-apple-darwin.tar.gz" \
+            "rsz-${VERSION}-x86_64-apple-darwin.tar.gz" \
+            "rightsizer_*_amd64.deb" "rightsizer_*_arm64.deb" \
+            "rightsizer-*.x86_64.rpm" "rightsizer-*.aarch64.rpm"; do
+            compgen -G "dist/$pattern" > /dev/null || { echo "::error::missing dist/$pattern"; missing=1; }
+          done
+          exit $missing
+      - name: Install with uv and smoke-test (pip/uv add path)
+        env:
+          PY: ${{ needs.version.outputs.py_version }}
+        run: |
+          set -euo pipefail
+          uv venv "$RUNNER_TEMP/venv" --python 3.12
+          # Local files by path, so nothing resolves to an older release on PyPI.
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" \
+            dist/rightsizer_runtime-*.whl dist/rightsizer-*manylinux*x86_64*.whl dist/rightsizer_cli-*manylinux*x86_64*.whl
+          # Outside the checkout, so a source tree can never shadow the installed packages.
+          cd "$RUNNER_TEMP"
+          venv/bin/rightsizer --version
+          venv/bin/rsz --version
+          venv/bin/python -c "import rightsizer, rightsizer_runtime; assert rightsizer.__version__ == rightsizer_runtime.__version__ == '$PY', (rightsizer.__version__, rightsizer_runtime.__version__)"
+      - name: uvx smoke test (uv tool path)
+        run: |
+          set -euo pipefail
+          whl=$(ls "$GITHUB_WORKSPACE"/dist/rightsizer_cli-*manylinux*x86_64*.whl | head -1)
+          cd "$RUNNER_TEMP"
+          uvx --from "$whl" rsz --version
+      - name: SHA256SUMS
+        run: |
+          cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Homebrew formula renders
+        run: python3 src/scripts/homebrew_formula.py "${{ needs.version.outputs.version }}" dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/*
+
+  crates-dry-run:
+    name: crates.io plan (dry run)
+    needs: version
+    if: needs.version.outputs.publish != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 scripts/publish_crates.py --dry-run
+
+  # ── publish ────────────────────────────────────────────────────────────
+  # One job and one GitHub environment per PyPI project: each must match that
+  # project's trusted publisher (RELEASING.md). runtime first (rightsizer pins it),
+  # then cli (the rightsizer[cli] extra pins it), then rightsizer.
+  pypi-rightsizer-runtime:
+    name: PyPI rightsizer-runtime
+    needs: [version, verify]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi-rightsizer-runtime
+    permissions:
+      id-token: write # trusted publishing: no API token
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release-assets, path: all }
+      - run: mkdir dist && mv all/rightsizer_runtime-* dist/ && ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          # Re-running a tag finishes a half-done upload instead of failing.
+          skip-existing: true
+
+  pypi-rightsizer-cli:
+    name: PyPI rightsizer-cli
+    needs: [version, pypi-rightsizer-runtime]
+    runs-on: ubuntu-latest
+    environment: pypi-rightsizer-cli
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release-assets, path: all }
+      - run: mkdir dist && mv all/rightsizer_cli-* dist/ && ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true
+
+  pypi-rightsizer:
+    name: PyPI rightsizer
+    needs: [version, pypi-rightsizer-cli]
+    runs-on: ubuntu-latest
+    environment: pypi-rightsizer
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release-assets, path: all }
+      - run: mkdir dist && mv all/rightsizer-*.whl all/rightsizer-*.tar.gz dist/ && ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true
+
+  crates-io:
+    name: crates.io
+    needs: [version, verify]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    # A first release can wait out the new-crate rate limit (scripts/publish_crates.py).
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      id-token: write # crates.io trusted publishing, once enabled
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # Before the crates exist, crates.io needs a token (CARGO_REGISTRY_TOKEN in the
+      # crates-io environment). After the first release, configure trusted publishing
+      # for each crate, set the repository variable CRATES_IO_TRUSTED_PUBLISHING=true,
+      # and delete the token.
+      - id: auth
+        if: vars.CRATES_IO_TRUSTED_PUBLISHING == 'true'
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish (dependency order, skips versions already on crates.io)
+        run: python3 scripts/publish_crates.py
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+
+  github-release:
+    name: GitHub release
+    needs: [version, verify, pypi-rightsizer]
+    if: needs.version.outputs.publish == 'true' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release-assets, path: dist }
+      - name: Create the release (or add to it on a re-run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=(--generate-notes --title "$GITHUB_REF_NAME" --verify-tag)
+          [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}" dist/* \
+            || gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" dist/* --clobber
+
+  container:
+    name: ghcr.io/unionai-oss/rsz
+    needs: [version, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-linux-*
+          path: bin
+          merge-multiple: true
+      - name: Build context (linux/amd64/rsz, linux/arm64/rsz)
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for pair in amd64:x86_64-unknown-linux-gnu arm64:aarch64-unknown-linux-gnu; do
+            mkdir -p "ctx/linux/${pair%%:*}"
+            tar -C "ctx/linux/${pair%%:*}" -xzf "bin/rsz-$VERSION-${pair#*:}.tar.gz" rsz
+          done
+      - id: tags
+        name: Tags (X.Y.Z, X.Y and latest for stable releases; the chart's default tag is appVersion = X.Y.Z)
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          image=ghcr.io/unionai-oss/rsz
+          tags="$image:$VERSION"
+          if [[ "$PRERELEASE" != true ]]; then tags="$tags,$image:${VERSION%.*},$image:latest"; fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: needs.version.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # COPY-only Dockerfile: no QEMU needed for the arm64 image.
+      - uses: docker/build-push-action@v6
+        with:
+          context: ctx
+          file: packaging/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.version.outputs.publish == 'true' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.description=rsz: rightsizer admission webhook, watcher and node agent
+
+  homebrew:
+    name: Homebrew tap
+    needs: [version, verify, github-release]
+    # Stable releases only: the tap tracks the latest stable rsz.
+    if: needs.version.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    environment: homebrew
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: release-assets, path: dist }
+      - name: Render Formula/rightsizer.rb
+        run: python3 scripts/homebrew_formula.py "${{ needs.version.outputs.version }}" dist/SHA256SUMS | tee rightsizer.rb
+      - name: Push to unionai-oss/homebrew-tap
+        env:
+          # Fine-grained token (or GitHub App token) with contents:write on the tap only.
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/unionai-oss/homebrew-tap.git" tap
+          mkdir -p tap/Formula && cp rightsizer.rb tap/Formula/rightsizer.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/rightsizer.rb
+          git diff --cached --quiet && { echo "formula already at $VERSION"; exit 0; }
+          git commit -m "rightsizer $VERSION"
+          git push origin HEAD
+
+  homebrew-smoke:
+    name: brew install (${{ matrix.os }})
+    needs: [version, homebrew]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: brew install unionai-oss/tap/rightsizer
+        run: |
+          set -euo pipefail
+          if ! command -v brew >/dev/null; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
+          brew install unionai-oss/tap/rightsizer
+          rsz --version | grep -q "${{ needs.version.outputs.version }}"
+          brew test rightsizer

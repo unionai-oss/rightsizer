@@ -31,18 +31,21 @@ edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
 repository = "https://github.com/unionai-oss/rightsizer"
-publish = false
+homepage = "https://unionai-oss.github.io/rightsizer/"
+publish = true
+# Every crate publishes except rightsizer-py (the wheel's extension module) and xtask.
+# Release: RELEASING.md; versions: scripts/set_version.py.
 
 [workspace.dependencies]
 # ── workspace crates ────────────────────────────────────────────────────
-rightsizer-core = { path = "crates/rightsizer-core", version = "0.1.0" }
-rightsizer-features = { path = "crates/rightsizer-features", version = "0.1.0", default-features = false }
-rightsizer-estimators = { path = "crates/rightsizer-estimators", version = "0.1.0", default-features = false }
-rightsizer-history = { path = "crates/rightsizer-history", version = "0.1.0", default-features = false }
-rightsizer-engine = { path = "crates/rightsizer-engine", version = "0.1.0", default-features = false }
-rightsizer-plugin = { path = "crates/rightsizer-plugin", version = "0.1.0" }
-rightsizer-k8s = { path = "crates/rightsizer-k8s", version = "0.1.0", default-features = false }
-rightsizer-slurm = { path = "crates/rightsizer-slurm", version = "0.1.0" }
+rightsizer-core = { path = "crates/rightsizer-core", version = "=0.1.0" }
+rightsizer-features = { path = "crates/rightsizer-features", version = "=0.1.0", default-features = false }
+rightsizer-estimators = { path = "crates/rightsizer-estimators", version = "=0.1.0", default-features = false }
+rightsizer-history = { path = "crates/rightsizer-history", version = "=0.1.0", default-features = false }
+rightsizer-engine = { path = "crates/rightsizer-engine", version = "=0.1.0", default-features = false }
+rightsizer-plugin = { path = "crates/rightsizer-plugin", version = "=0.1.0" }
+rightsizer-k8s = { path = "crates/rightsizer-k8s", version = "=0.1.0", default-features = false }
+rightsizer-slurm = { path = "crates/rightsizer-slurm", version = "=0.1.0" }
 
 # ── core set (pure) ─────────────────────────────────────────────────────
 serde = { version = "1.0.229", features = ["derive"] }
@@ -132,3 +135,12 @@ debug = "line-tables-only"
 
 [profile.bench]
 debug = false
+
+# Release binaries (`rsz` tarballs, .deb/.rpm, the container image, Homebrew):
+# `cargo build --profile dist`. Kept out of `release` so `maturin develop --release`
+# in CI stays fast.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = true

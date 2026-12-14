@@ -1,6 +1,6 @@
 //! `rsz slurm install` (slurm.md §9, SPEC §13.3): write `cli_filter.lua`,
 //! `job_submit.lua` and their vendored modules (embedded in the binary from
-//! `contrib/slurm/`), each script prefixed with a configuration header:
+//! `crates/rightsizer-slurm/lua/`, symlinked from `contrib/slurm/`), each script prefixed with a configuration header:
 //!
 //! ```lua
 //! -- rightsizer configuration (rsz slurm install; edit with care)
@@ -24,16 +24,16 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Embedded Lua sources.
-pub const CLI_FILTER: &str = include_str!("../../../contrib/slurm/cli_filter.lua");
+pub const CLI_FILTER: &str = include_str!("../lua/cli_filter.lua");
 /// Embedded Lua sources.
-pub const JOB_SUBMIT: &str = include_str!("../../../contrib/slurm/job_submit.lua");
+pub const JOB_SUBMIT: &str = include_str!("../lua/job_submit.lua");
 /// Vendored modules, by file name.
 pub const MODULES: &[(&str, &str)] = &[
-    ("rightsizer_cli.lua", include_str!("../../../contrib/slurm/rightsizer_cli.lua")),
-    ("rightsizer_token.lua", include_str!("../../../contrib/slurm/rightsizer_token.lua")),
-    ("sha256.lua", include_str!("../../../contrib/slurm/sha256.lua")),
-    ("hmac.lua", include_str!("../../../contrib/slurm/hmac.lua")),
-    ("json.lua", include_str!("../../../contrib/slurm/json.lua")),
+    ("rightsizer_cli.lua", include_str!("../lua/rightsizer_cli.lua")),
+    ("rightsizer_token.lua", include_str!("../lua/rightsizer_token.lua")),
+    ("sha256.lua", include_str!("../lua/sha256.lua")),
+    ("hmac.lua", include_str!("../lua/hmac.lua")),
+    ("json.lua", include_str!("../lua/json.lua")),
 ];
 /// The decision table (slurm.md §4.2, M4) removed by `--disable`.
 pub const TABLE: &str = "rightsizer-table.json";

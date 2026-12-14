@@ -1,0 +1,34 @@
+# .deb and .rpm packages of `rsz`, built by the release workflow with nfpm
+# (https://nfpm.goreleaser.com) from the prebuilt release binary:
+#
+#   VERSION=0.1.0 ARCH=amd64 RSZ_BIN=dist/rsz nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+#
+# Installs to /usr/bin/rsz. `rsz slurm install` records the path of the rsz that
+# ran it (RIGHTSIZER_RSZ in the Lua header), so a packaged install gives the
+# plugins a stable path that survives upgrades.
+name: rightsizer
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: utils
+priority: optional
+maintainer: Union.ai open source <https://github.com/unionai-oss/rightsizer/issues>
+description: |
+  rsz right-sizes the memory, CPU and GPU requests of AI workloads before they
+  run: Kubernetes manifests and admission webhook, Slurm cli_filter/job_submit
+  plugins, and out-of-process plugins for other schedulers.
+vendor: Union.ai
+homepage: https://unionai-oss.github.io/rightsizer/
+license: Apache-2.0
+provides:
+  - rsz
+contents:
+  - src: ${RSZ_BIN}
+    dst: /usr/bin/rsz
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/rightsizer/LICENSE
+  - src: README.md
+    dst: /usr/share/doc/rightsizer/README.md

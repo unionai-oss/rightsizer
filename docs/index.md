@@ -168,8 +168,9 @@ every test suite, and where a contribution fits, from a doc typo to a new estima
 
 ## Status
 
-Pre-release (`0.1.0.dev0`; milestones M0–M3 implemented; no published binaries
-or wheels yet — install from source). `rsz audit`, `rsz suggest`, `rsz mcp` and
+Pre-1.0 (`0.1.0`; milestones M0–M3 implemented). Install `rsz` with Homebrew,
+uv, cargo or the `.deb`/`.rpm` packages, and the Python package with uv or pip
+([installation](guide/installation.md)). `rsz audit`, `rsz suggest`, `rsz mcp` and
 the managed clouds (SageMaker, Batch, Modal, Vertex AI, Azure ML, Databricks),
 SkyPilot, dstack, Metaflow, Airflow are specified but not implemented. The
 current list of limitations lives in
