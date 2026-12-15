@@ -226,3 +226,4 @@ __marimo__/
 
 # rightsizer integration-test infra state (kubeconfigs, tokens, built binaries)
 tests/infra/.state/
+/stage/

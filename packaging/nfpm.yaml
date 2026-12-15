@@ -1,7 +1,12 @@
 # .deb and .rpm packages of `rsz`, built by the release workflow with nfpm
 # (https://nfpm.goreleaser.com) from the prebuilt release binary:
 #
-#   VERSION=0.1.0 ARCH=amd64 RSZ_BIN=dist/rsz nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+#   mkdir -p stage && cp path/to/rsz stage/rsz
+#   VERSION=0.1.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+#
+# nfpm expands environment variables in fields such as arch and version but not
+# in contents[].src, so the binary is read from a fixed path (stage/rsz, relative
+# to the directory nfpm runs in) that the workflow refills for each architecture.
 #
 # Installs to /usr/bin/rsz. `rsz slurm install` records the path of the rsz that
 # ran it (RIGHTSIZER_RSZ in the Lua header), so a packaged install gives the
@@ -24,7 +29,7 @@ license: Apache-2.0
 provides:
   - rsz
 contents:
-  - src: ${RSZ_BIN}
+  - src: stage/rsz
     dst: /usr/bin/rsz
     file_info:
       mode: 0755
