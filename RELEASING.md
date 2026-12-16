@@ -118,9 +118,32 @@ trusted publishers refer to them:
 For each environment:
 
 - **Deployment branches and tags** → *Selected branches and tags* → **Add
-  deployment branch or tag rule** → type *Tag* → pattern `v*`. Publish jobs can
-  then only run from release tags, so a manual run with `dry_run` unchecked from
-  a branch fails at the environment gate. That's intended.
+  deployment branch or tag rule** → **Ref type: *Tag*** → pattern `v*`. Publish
+  jobs can then only run from release tags, so a manual run with `dry_run`
+  unchecked from a branch fails at the environment gate. That's intended.
+
+  > **The dialog defaults to *Branch*.** A `v*` *branch* rule looks the same in
+  > the list, but it rejects every tag push, release candidates included, with
+  > `Tag "v0.1.0-rc.1" is not allowed to deploy to <env> due to environment
+  > protection rules`. To avoid the dropdown, run the script below. It is
+  > idempotent and also replaces a `v*` rule that was added as a branch rule:
+
+  ```bash
+  REPO=unionai-oss/rightsizer
+  for env in pypi-rightsizer-runtime pypi-rightsizer-cli pypi-rightsizer crates-io homebrew; do
+    # drop any v* rule that was created as a *branch* rule
+    for id in $(gh api "repos/$REPO/environments/$env/deployment-branch-policies" \
+                  -q '.branch_policies[] | select(.name=="v*" and .type=="branch") | .id'); do
+      gh api -X DELETE "repos/$REPO/environments/$env/deployment-branch-policies/$id"
+    done
+    # add the tag rule (a 303/"already exists" response means it's there)
+    gh api -X POST "repos/$REPO/environments/$env/deployment-branch-policies" \
+      -f name='v*' -f type=tag >/dev/null 2>&1 || true
+  done
+  ```
+
+  The script assumes the environments already exist with *Selected branches and
+  tags* chosen; it only changes their rules.
 - Optional: **Required reviewers** → add the release maintainers, and leave
   *Prevent self-review* off unless two people will be around for every release.
   Each publish then waits for a click.
@@ -138,7 +161,17 @@ A pushed tag is a publish, and registries never accept the same version twice,
 so only maintainers should be able to create or move `v*` tags.
 
 **Check:** Settings → Environments lists five environments; `crates-io` and
-`homebrew` each show one secret (after 1.3 and 1.4).
+`homebrew` each show one secret (after 1.3 and 1.4). Every environment must have
+exactly one rule, `v* (tag)`; `type` must say `tag`, not `branch`:
+
+```bash
+for env in pypi-rightsizer-runtime pypi-rightsizer-cli pypi-rightsizer crates-io homebrew; do
+  printf '%-26s ' "$env"
+  gh api "repos/unionai-oss/rightsizer/environments/$env/deployment-branch-policies" \
+    -q '[.branch_policies[] | "\(.name) (\(.type))"] | join(", ")'
+done
+# expected on every line: v* (tag)
+```
 
 ### 1.2 PyPI: three trusted publishers
 
@@ -354,7 +387,8 @@ nobody installs.
    `main`, leave `dry_run` checked. This is the first time the four-platform
    matrix, nfpm and the image build run on GitHub. Fix anything red before going
    on. Download the `release-assets` artifact and try a binary for your machine.
-2. **`v0.1.0-rc.1`.** Follow Part 3 with version `0.1.0-rc.1`.
+2. **`v0.1.0-rc.1`.** Run the 1.1b check first: every environment must show
+   `v* (tag)`. Then follow Part 3 with version `0.1.0-rc.1`.
    - The `crates-io` job will probably hit the new-crate rate limit and wait
      (1.3c). Let it run.
    - Afterwards, check the results (Part 4) with the pre-release commands.
@@ -516,6 +550,7 @@ step is idempotent:
 | Symptom | Cause | Fix |
 |---|---|---|
 | `version` job: `tag 'v0.2.0' does not match version` | tagged before the bump merged, or tagged the wrong commit | `git push --delete origin v0.2.0 && git tag -d v0.2.0`, merge the bump, re-tag. Nothing was published |
+| `pypi-*` / `crates-io` / `homebrew`: `Tag "v0.2.0" is not allowed to deploy to <env> due to environment protection rules` | the environment's `v*` rule was created as a **branch** rule, not a tag rule (1.1b). Nothing was published | run the 1.1b script (or delete the rule and re-add it as *Tag* `v*`), run the 1.1b check, then *Re-run failed jobs*. No re-tag is needed |
 | PyPI: `invalid-publisher` / `Trusted publishing exchange failure` | pending publisher fields don't match: wrong workflow file name, environment name, or repo | fix the publisher on PyPI (1.2), then re-run the failed job |
 | PyPI: `File already exists` | same file name uploaded before, even if since deleted | PyPI never accepts a file name twice. Bump to a patch version |
 | PyPI: `rightsizer` fails to resolve `rightsizer-runtime==…` for users | `rightsizer` was uploaded before `rightsizer-runtime` | can't happen with the job order. If uploading by hand, upload runtime first |
