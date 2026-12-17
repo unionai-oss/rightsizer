@@ -1,6 +1,6 @@
 # Development
 
-rightsizer is pre-release and built in the open: the whole design lives in the
+rightsizer is pre-1.0 and built in the open: the whole design lives in the
 repository, and every part of it — the Rust core, the `rsz` CLI, the Python SDK, the
 Kubernetes webhook, the Slurm plugins and the served models — is open to contribution,
 from people and from coding agents working on someone's behalf.
