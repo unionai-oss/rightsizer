@@ -120,6 +120,21 @@ python = "…"                    # interpreter with rightsizer[flyte] for `rsz 
 [ray]
 python = "…"                    # interpreter with rightsizer[ray] for `rsz ray …`
 
+[vertex]
+project = "acme-ml"             # tenant prefix gcp://{project}/{principal}
+location = "us-central1"
+# principal, families, allowed_machine_types, catalog_path, shapes, strategy, python
+
+[azureml]
+subscription = "…"              # tenant prefix azure://{subscription}/{workspace}/{principal}
+workspace = "ml-prod"
+# resource_group, principal, families, allowed_instance_types, catalog_path, shapes, job_tier, python
+
+[databricks]
+workspace = "adb-123.azuredatabricks.net"  # tenant prefix databricks://{workspace}/{run_as}
+cloud = "aws"                   # aws | azure | gcp
+# host, run_as, warehouse_id, families, allowed_node_types, catalog_path, shapes, python
+
 [serve]
 # `rsz serve` daemon: socket, listen address, tenant mappings
 

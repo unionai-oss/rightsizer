@@ -17,9 +17,10 @@ name = "rsz"
 path = "src/main.rs"
 
 [features]
-default = ["k8s", "slurm", "postgres"]
+default = ["k8s", "slurm", "managed", "postgres"]
 k8s = ["dep:rightsizer-k8s", "rightsizer-k8s/webhook", "rightsizer-k8s/cluster", "dep:kube", "dep:k8s-openapi", "dep:base64"]
 slurm = ["dep:rightsizer-slurm"]
+managed = ["dep:rightsizer-managed"]
 postgres = ["rightsizer-engine/postgres"]
 s3 = ["rightsizer-engine/s3"]
 remote = ["rightsizer-engine/remote"]
@@ -35,6 +36,7 @@ kube = { workspace = true, optional = true }
 k8s-openapi = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 rightsizer-slurm = { workspace = true, optional = true }
+rightsizer-managed = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 serde_norway.workspace = true

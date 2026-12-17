@@ -66,6 +66,47 @@ async fn units(
     Ok(groups.into_values().collect())
 }
 
+/// Requests per group with a per-unit `PlatformState` builder (used by managed ML
+/// adapters so e.g. KFP v2 pipelines use inexact `Snap` while CustomJobs use per-unit
+/// filtered `Catalog`).
+#[cfg(feature = "managed")]
+async fn units_with_state<A, F>(
+    adapter: &A,
+    state_for: F,
+    platform: &str,
+    native: Native,
+    env: &AdapterEnv,
+) -> Result<Vec<Vec<DecideRequest>>, Fail>
+where
+    A: Adapter + PlatformModel,
+    F: Fn(&rightsizer_plugin::Unit) -> PlatformState,
+{
+    let ex: Extracted = adapter.extract(&native, env).await.map_err(|e| {
+        let msg = format!("{platform} adapter: {e}");
+        if matches!(e, rightsizer_plugin::PluginError::InvalidNative(_)) { Fail::parse(msg) } else { Fail::other(msg) }
+    })?;
+    if let Some(skip) = &ex.skip {
+        eprintln!("rsz: {platform}: submission skipped: {}", serde_json::to_string(skip).unwrap_or_default());
+        return Ok(vec![]);
+    }
+    let mut groups: BTreeMap<String, Vec<DecideRequest>> = BTreeMap::new();
+    for (i, u) in ex.units.into_iter().enumerate() {
+        let key = u.workload_key(adapter.kind(), &ex.tenant).map_err(Fail::parse)?;
+        let pref = adapter.reference(&u);
+        let state = state_for(&u);
+        let g = u.group.as_ref().map(|g| format!("g:{}", g.0)).unwrap_or_else(|| format!("u:{i}"));
+        groups.entry(g).or_default().push(DecideRequest {
+            context: ContextInput::Seed { key, unit: u.id, group: u.group, seed: u.seed, prior: u.prior, platform: pref },
+            constraints: u.constraints,
+            state,
+            policy: Policy::default(),
+            budget_ms: None,
+            dry_run: false,
+        });
+    }
+    Ok(groups.into_values().collect())
+}
+
 /// Extract decision requests from a native submission.
 #[allow(unused_variables)]
 pub async fn extract(platform: &str, file: &str, bytes: Vec<u8>, cfg: &Config) -> Result<Vec<Vec<DecideRequest>>, Fail> {
@@ -92,6 +133,24 @@ pub async fn extract(platform: &str, file: &str, bytes: Vec<u8>, cfg: &Config) -
             let m = rightsizer_slurm::SlurmPlatform::new(s);
             units(&a, Some(&m), "slurm", native, env).await
         }
+        #[cfg(feature = "managed")]
+        "vertex" | "vertexai" | "gcp" => {
+            let env = crate::managed::adapter_env(cfg, crate::managed::ManagedPlatform::Vertex);
+            let a = rightsizer_managed::VertexAdapter::new(rightsizer_managed::VertexSettings::from_env(&env));
+            units_with_state(&a, |u| a.state_for_unit(u, &env), "vertex", native, &env).await
+        }
+        #[cfg(feature = "managed")]
+        "azureml" | "azure" => {
+            let env = crate::managed::adapter_env(cfg, crate::managed::ManagedPlatform::AzureMl);
+            let a = rightsizer_managed::AzureMlAdapter::new(rightsizer_managed::AzureMlSettings::from_env(&env));
+            units_with_state(&a, |u| a.state_for_unit(u, &env), "azureml", native, &env).await
+        }
+        #[cfg(feature = "managed")]
+        "databricks" => {
+            let env = crate::managed::adapter_env(cfg, crate::managed::ManagedPlatform::Databricks);
+            let a = rightsizer_managed::DatabricksAdapter::new(rightsizer_managed::DatabricksSettings::from_env(&env));
+            units_with_state(&a, |u| a.state_for_unit(u, &env), "databricks", native, &env).await
+        }
         other => Err(Fail::parse(format!("no adapter for platform {other:?} in this build (compiled in: {})", compiled().join(", ")))),
     }
 }
@@ -103,5 +162,7 @@ fn compiled() -> Vec<&'static str> {
     v.push("k8s");
     #[cfg(feature = "slurm")]
     v.push("slurm");
+    #[cfg(feature = "managed")]
+    v.extend(["vertex", "azureml", "databricks"]);
     v
 }

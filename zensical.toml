@@ -31,6 +31,7 @@ nav = [
     "guide/platforms/slurm.md",
     "guide/platforms/flyte.md",
     "guide/platforms/ray.md",
+    "guide/platforms/managed-ml.md",
     "guide/platforms/plugins.md",
     "guide/platforms/model-serving.md",
     "guide/agent-skills.md",

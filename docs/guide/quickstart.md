@@ -153,6 +153,66 @@ Run with `RIGHTSIZER__HISTORY__URI=file:///…` (or an object store) and the
 store gets one decision and one run record per task. Jobs: `rsz ray submit --
 python job.py`.
 
+## Managed ML (Vertex AI, Azure ML, Databricks)
+
+=== "Vertex AI"
+
+    ```bash
+    rsz recommend -p vertex custom-job.yaml
+    rsz apply -p vertex --diff custom-job.yaml
+    rsz history import vertex --project acme-ml --region us-central1 --since 30d
+    ```
+
+    ```python
+    from google.cloud import aiplatform
+    import rightsizer as rs
+
+    job = aiplatform.CustomJob(display_name="embed-train", worker_pool_specs=[...])
+    rs.gcp.vertex.sized(job, project="acme-ml", self_report=True).run(sync=True)
+    ```
+
+=== "Azure ML"
+
+    ```bash
+    rsz recommend -p azureml train.yml
+    rsz apply -p azureml --diff train.yml
+    rsz history import azureml --subscription SUB --resource-group RG --workspace WS --since 30d
+    ```
+
+    ```python
+    from azure.ai.ml import MLClient
+    import rightsizer as rs
+
+    ml = rs.azureml.sized(MLClient(...), self_report=True)
+    ml.jobs.create_or_update(command_job)
+    ```
+
+=== "Databricks"
+
+    ```bash
+    rsz recommend -p databricks databricks.yml
+    rsz apply -p databricks --diff databricks.yml
+    rsz history import databricks --since 30d
+    ```
+
+    ```python
+    from databricks.sdk import WorkspaceClient
+    import rightsizer as rs
+
+    w = rs.databricks.sized(WorkspaceClient(), cloud="aws")
+    w.jobs.submit(run_name="embed", tasks=[...])
+    ```
+
+=== "Self-report runner"
+
+    ```bash
+    # Capture exact container/process memory & GPU peaks from inside any managed ML job:
+    python -m rightsizer.run -- python train.py --epochs 10
+    ```
+
+Run `rsz audit ./manifests/` to audit all specs in a directory at once. See the
+[Managed ML guide](platforms/managed-ml.md).
+
 ## A served model in the chain
 
 ```bash

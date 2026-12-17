@@ -14,6 +14,7 @@ mod daemon;
 mod flyte;
 #[cfg(feature = "k8s")]
 mod k8s;
+mod managed;
 mod output;
 mod plugin_cmd;
 mod ray;
@@ -55,7 +56,7 @@ pub(crate) enum Format {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
-enum ReportFormat {
+pub(crate) enum ReportFormat {
     Text,
     Json,
     Html,
@@ -65,8 +66,8 @@ enum ReportFormat {
 enum Command {
     /// Decisions for a submission (mode = recommend).
     Recommend {
-        /// Platform adapter (`k8s`, `slurm`); default: the file is a JSON
-        /// `DecideRequest` (or a list of them) or a bare `WorkloadContext`.
+        /// Platform adapter (`k8s`, `slurm`, `vertex`, `azureml`, `databricks`);
+        /// default: the file is a JSON `DecideRequest` (or a list of them) or a bare `WorkloadContext`.
         #[arg(short, long)]
         platform: Option<String>,
         /// Decide but do not record the decision.
@@ -77,6 +78,9 @@ enum Command {
     },
     /// Rewrite a submission (mode = enforce under SPEC §2.3).
     Apply {
+        /// Platform adapter (`k8s`, `vertex`, `azureml`, `databricks`); default: `k8s`.
+        #[arg(short, long)]
+        platform: Option<String>,
         /// File or `-`.
         file: String,
         /// Output file.
@@ -85,9 +89,12 @@ enum Command {
         /// Show a diff.
         #[arg(long)]
         diff: bool,
-        /// Resubmit on OOM (Ladder).
+        /// Resubmit on OOM (Ladder, Kubernetes).
         #[arg(long)]
         watch: bool,
+        /// Also apply memory/CPU reductions on deploy-time surfaces (Vertex/Azure ML/Databricks).
+        #[arg(long)]
+        reconcile: bool,
     },
     /// Distributions, cost table, constraints, holds, advisories.
     Explain {
@@ -128,6 +135,12 @@ enum Command {
         platform: String,
         #[arg(long, default_value = "30d")]
         since: String,
+        /// Report format (overrides `-o`).
+        #[arg(long, value_enum)]
+        format: Option<ReportFormat>,
+        /// Read RunRecords from a JSONL file instead of the history store.
+        #[arg(long)]
+        from_jsonl: Option<String>,
     },
     /// Resource edits to code and config (SPEC §12.4).
     Suggest {
@@ -377,6 +390,7 @@ async fn run(cli: Cli) -> Res {
             (None, None) => Err(Fail::parse("explain needs FILE or --decision ID")),
         },
         Command::Shadow { tenant, key, since, format, per_run } => shadow(&cfg, tenant, key, &since, format, per_run, out).await,
+        Command::Audit { platform, since, format, from_jsonl } => managed::audit(&cfg, &platform, &since, format, from_jsonl, out).await,
         Command::History { action } => history(&cfg, action, out).await,
         Command::Outcome { key, status, memory_peak, decision, invocation, attempt, duration } => {
             outcome(&cfg, &key, &status, memory_peak, decision, invocation, attempt, duration, out).await
@@ -390,10 +404,32 @@ async fn run(cli: Cli) -> Res {
         Command::Platform(args) if slurm_cmd::handles(&args) => slurm_cmd::platform(&cfg, args, out).await,
         Command::Platform(args) if ray::handles(&args) => ray::platform(&cfg, cli.config.as_deref(), cli.store.as_deref(), args),
         Command::Platform(args) if flyte::handles(&args) => flyte::platform(&cfg, cli.config.as_deref(), cli.store.as_deref(), args),
+        Command::Platform(args) if managed::handles(&args) => managed::platform(&cfg, cli.config.as_deref(), cli.store.as_deref(), args),
         Command::Serve { socket, listen } => daemon::serve(&cfg, socket, listen).await,
         Command::Plugin { args } => plugin_cmd::run(&cfg, args, out).await,
-        #[cfg(feature = "k8s")]
-        Command::Apply { file, out: out_path, diff, watch } => k8s::apply(&cfg, &file, out_path, diff, watch, out).await,
+        Command::Apply { platform, file, out: out_path, diff, watch, reconcile } => {
+            #[cfg(feature = "managed")]
+            if let Some(p) = platform.as_deref()
+                && managed::ManagedPlatform::parse(p).is_some()
+            {
+                return managed::apply(&cfg, p, &file, out_path, diff, reconcile, out).await;
+            }
+            let _ = reconcile;
+            match platform.as_deref() {
+                None | Some("k8s" | "kubernetes") => {
+                    #[cfg(feature = "k8s")]
+                    {
+                        k8s::apply(&cfg, &file, out_path, diff, watch, out).await
+                    }
+                    #[cfg(not(feature = "k8s"))]
+                    {
+                        let _ = (file, out_path, diff, watch);
+                        Err(Fail::other("apply for k8s requires the `k8s` feature"))
+                    }
+                }
+                Some(other) => Err(Fail::parse(format!("apply does not support platform {other:?} (supported: k8s, vertex, azureml, databricks)"))),
+            }
+        }
         other => Err(Fail::other(format!("{} is not implemented yet", name(&other)))),
     }
 }
@@ -551,6 +587,7 @@ async fn history(cfg: &Config, action: HistoryCmd, out: Format) -> Res {
         #[cfg(feature = "slurm")]
         HistoryCmd::Import { source, args } if source == "slurm" => slurm_cmd::import(cfg, args, out).await,
         HistoryCmd::Import { source, args } if source == "flyte" => flyte::import(cfg, args),
+        HistoryCmd::Import { source, args } if managed::ManagedPlatform::parse(&source).is_some() => managed::import(cfg, &source, args),
         HistoryCmd::Import { source, args } => {
             if source != "jsonl" {
                 // k8s/slurm land here only when their cargo feature is off.
@@ -560,7 +597,7 @@ async fn history(cfg: &Config, action: HistoryCmd, out: Format) -> Res {
                     _ => "",
                 };
                 return Err(Fail::other(format!(
-                    "history import {source}: unknown or unavailable importer{hint}; available: jsonl, flyte{}{}",
+                    "history import {source}: unknown or unavailable importer{hint}; available: jsonl, flyte, vertex, azureml, databricks{}{}",
                     if cfg!(feature = "k8s") { ", k8s" } else { "" },
                     if cfg!(feature = "slurm") { ", slurm" } else { "" },
                 )));

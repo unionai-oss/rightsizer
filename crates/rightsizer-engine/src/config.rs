@@ -82,6 +82,12 @@ pub struct Config {
     pub flyte: FlyteConfig,
     /// Ray integration (ray.md).
     pub ray: RayConfig,
+    /// Google Vertex AI integration (managed-ml.md §1).
+    pub vertex: VertexConfig,
+    /// Azure Machine Learning integration (managed-ml.md §3).
+    pub azureml: AzureMlConfig,
+    /// Databricks integration (managed-ml.md §4).
+    pub databricks: DatabricksConfig,
     /// Daemon (`rsz serve`, plugins.md §3).
     pub serve: ServeConfig,
     /// Out-of-process plugins by kind (plugins.md §3.4).
@@ -615,6 +621,88 @@ pub struct RayConfig {
     pub tenant_scoped_credentials: bool,
 }
 
+/// `[vertex]` (managed-ml.md §1).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct VertexConfig {
+    /// GCP project id (tenant segment 1: `gcp://{project}/{principal}`).
+    pub project: Option<String>,
+    /// Vertex AI region (e.g. `"us-central1"`).
+    pub location: Option<String>,
+    /// Default principal (service account / user email) when credentials do not provide one.
+    pub principal: Option<String>,
+    /// Python interpreter for `rsz vertex …` / `rsz history import vertex` delegation.
+    pub python: Option<PathBuf>,
+    /// Allowed machine families for cross-family moves (empty = same family only).
+    pub families: Vec<String>,
+    /// Explicit allow-list of machine types (Org Policy / quota backstop).
+    pub allowed_machine_types: Option<Vec<String>>,
+    /// Local catalog JSON override.
+    pub catalog_path: Option<PathBuf>,
+    /// Per-submission decision budget, ms (500).
+    pub decide_budget_ms: Option<u32>,
+    /// Default scheduling strategy (`"STANDARD"`, `"SPOT"`, `"FLEX_START"`).
+    pub strategy: Option<String>,
+    /// Additional or overridden catalog shapes.
+    pub shapes: Vec<rightsizer_core::Shape>,
+}
+
+/// `[azureml]` (managed-ml.md §3).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AzureMlConfig {
+    /// Azure subscription id (`azure://{subscription}/{workspace}/{principal}`).
+    pub subscription: Option<String>,
+    /// Azure resource group.
+    pub resource_group: Option<String>,
+    /// Azure ML workspace name.
+    pub workspace: Option<String>,
+    /// Default principal when credentials do not provide one.
+    pub principal: Option<String>,
+    /// Python interpreter for `rsz azureml …` / `rsz history import azureml` delegation.
+    pub python: Option<PathBuf>,
+    /// Allowed VM families for cross-family moves (empty = same family only).
+    pub families: Vec<String>,
+    /// Explicit allow-list of instance types (Azure Policy / quota backstop).
+    pub allowed_instance_types: Option<Vec<String>>,
+    /// Local catalog JSON override.
+    pub catalog_path: Option<PathBuf>,
+    /// Per-submission decision budget, ms (500).
+    pub decide_budget_ms: Option<u32>,
+    /// Default serverless job tier (`"Standard"`, `"Spot"`).
+    pub job_tier: Option<String>,
+    /// Additional or overridden catalog shapes (including Kubernetes `InstanceType` CR shapes).
+    pub shapes: Vec<rightsizer_core::Shape>,
+}
+
+/// `[databricks]` (managed-ml.md §4).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DatabricksConfig {
+    /// Databricks workspace identifier (`databricks://{workspace}/{run_as}`).
+    pub workspace: Option<String>,
+    /// Workspace host URL (e.g. `"https://adb-12345.azuredatabricks.net"`).
+    pub host: Option<String>,
+    /// Default `run_as` principal when not in the bundle/job.
+    pub run_as: Option<String>,
+    /// SQL warehouse id used to query `system.compute.*` and `system.lakeflow.*`.
+    pub warehouse_id: Option<String>,
+    /// Underlying cloud (`"aws"`, `"azure"`, `"gcp"`): selects the default node-type catalog.
+    pub cloud: Option<String>,
+    /// Python interpreter for `rsz databricks …` / `rsz history import databricks` delegation.
+    pub python: Option<PathBuf>,
+    /// Allowed node-type families for cross-family moves (empty = same family only).
+    pub families: Vec<String>,
+    /// Explicit allow-list of node types.
+    pub allowed_node_types: Option<Vec<String>>,
+    /// Local catalog JSON override.
+    pub catalog_path: Option<PathBuf>,
+    /// Per-submission decision budget, ms (500).
+    pub decide_budget_ms: Option<u32>,
+    /// Additional or overridden catalog shapes.
+    pub shapes: Vec<rightsizer_core::Shape>,
+}
+
 /// `[serve]` (plugins.md §3).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -1084,5 +1172,44 @@ shapes = [{ name = "cpu-16", cpu = 16000, memory = 68719476736, price_per_hour =
         assert!(c.ray.labelled_accelerators && c.ray.tenant_scoped_credentials);
         assert_eq!(c.ray.shapes[0].memory.0, 64 << 30);
         assert!(!Config::default().ray.tenant_scoped_credentials);
+    }
+
+    #[test]
+    fn managed_ml_section_keys() {
+        let c = Config::from_toml_str(
+            r#"
+[vertex]
+project = "my-gcp-proj"
+location = "us-central1"
+principal = "trainer@my-gcp-proj.iam.gserviceaccount.com"
+families = ["n2-standard", "n2-highmem"]
+allowed_machine_types = ["n2-standard-4", "n2-standard-8"]
+strategy = "SPOT"
+
+[azureml]
+subscription = "sub-123"
+resource_group = "ml-rg"
+workspace = "ml-ws"
+job_tier = "Spot"
+allowed_instance_types = ["Standard_NC24ads_A100_v4"]
+
+[databricks]
+workspace = "adb-12345"
+run_as = "ml-bot"
+cloud = "aws"
+warehouse_id = "wh-01"
+allowed_node_types = ["m5.xlarge", "m5.2xlarge"]
+"#,
+        )
+        .unwrap();
+        assert_eq!(c.vertex.project.as_deref(), Some("my-gcp-proj"));
+        assert_eq!(c.vertex.strategy.as_deref(), Some("SPOT"));
+        assert_eq!(c.vertex.families, vec!["n2-standard", "n2-highmem"]);
+        assert_eq!(c.azureml.workspace.as_deref(), Some("ml-ws"));
+        assert_eq!(c.azureml.job_tier.as_deref(), Some("Spot"));
+        assert_eq!(c.databricks.workspace.as_deref(), Some("adb-12345"));
+        assert_eq!(c.databricks.cloud.as_deref(), Some("aws"));
+        let again = Config::from_toml_str(&c.to_toml()).unwrap();
+        assert_eq!(again, c);
     }
 }

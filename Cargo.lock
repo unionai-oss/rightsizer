@@ -2950,6 +2950,7 @@ dependencies = [
  "rightsizer-estimators",
  "rightsizer-history",
  "rightsizer-k8s",
+ "rightsizer-managed",
  "rightsizer-plugin",
  "rightsizer-slurm",
  "serde",
@@ -3111,6 +3112,23 @@ dependencies = [
  "tower",
  "tracing",
  "ulid",
+]
+
+[[package]]
+name = "rightsizer-managed"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "rightsizer-core",
+ "rightsizer-engine",
+ "rightsizer-plugin",
+ "serde",
+ "serde_json",
+ "serde_norway",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
