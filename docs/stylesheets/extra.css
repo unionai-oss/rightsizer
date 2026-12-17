@@ -178,88 +178,18 @@
   margin: 0 0 1.6em;
 }
 
-/* Home page demo terminal: a static screenshot of a real session. Dark in both
-   color schemes, like the hero terminal on docs.hlock.ai. */
+/* Home page demo: a recording of a real session (scripts/demo.tape). */
 .md-typeset .rz-demo {
   overflow-x: clip;
   margin-bottom: 1.6em;
 }
-.md-typeset .rz-term {
-  position: relative;
+.md-typeset .rz-demo__gif {
+  display: block;
+  width: 100%;
   border-radius: 14px;
-  background: linear-gradient(180deg, rgba(23, 19, 36, .97), rgba(12, 10, 20, .99));
   border: 1px solid rgba(255, 255, 255, .14);
-  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .05);
-  overflow: hidden;
-  container-type: inline-size;
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .8);
 }
-.md-typeset .rz-term::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  pointer-events: none;
-  background: linear-gradient(140deg, rgba(167, 139, 250, .7), transparent 35%, transparent 65%, rgba(232, 121, 249, .6));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-.md-typeset .rz-term__bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 40px;
-  padding: 0 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, .08);
-  background: rgba(255, 255, 255, .02);
-}
-.md-typeset .rz-term__dots {
-  display: flex;
-  gap: 7px;
-}
-.md-typeset .rz-term__dots i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-}
-.md-typeset .rz-term__dots i:nth-child(1) { background: #ff5f57; }
-.md-typeset .rz-term__dots i:nth-child(2) { background: #febc2e; }
-.md-typeset .rz-term__dots i:nth-child(3) { background: #28c840; }
-.md-typeset .rz-term__title {
-  flex: 1;
-  margin-right: 46px;
-  text-align: center;
-  font: 12px var(--md-code-font-family);
-  color: #6f6886;
-}
-.md-typeset .rz-term__body {
-  --cols: 78;
-  margin: 0;
-  padding: 18px 20px 22px;
-  box-sizing: content-box;
-  font-family: var(--md-code-font-family);
-  font-size: clamp(8px, (100cqi - 42px) / (var(--cols) * .6), 13px);
-  line-height: 1.6;
-  color: #d9d4e8;
-  background: none;
-  white-space: pre;
-  overflow-x: auto;
-}
-@media (max-width: 560px) {
-  .md-typeset .rz-term__body {
-    font-size: clamp(7px, (100cqi - 30px) / (var(--cols) * .6), 11px);
-    padding: 14px;
-  }
-}
-.rz-term .t-pr { color: #c084fc; }
-.rz-term .t-cmd { color: #fff; }
-.rz-term .t-ok { color: #4ade80; }
-.rz-term .t-warn { color: #fbbf24; }
-.rz-term .t-dim { color: #6f6886; }
-.rz-term .t-mut { color: #a39db8; }
-.rz-term .t-key { color: #67e8f9; }
-.rz-term .t-hi { color: #fff; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .md-typeset .md-button.rz-btn,
   .md-typeset .md-button.rz-btn .twemoji { transition: none; }

@@ -5,6 +5,7 @@ Each platform installs only what it needs (ARCHITECTURE §1): Kubernetes and
 Slurm users never need Python; Flyte users never get Ray or `kube-rs`, and the
 reverse.
 
+The current release is **v0.1.0** ([release notes and assets](https://github.com/unionai-oss/rightsizer/releases/tag/v0.1.0)).
 Packages are published from each `vX.Y.Z` tag (see
 [RELEASING.md](https://github.com/unionai-oss/rightsizer/blob/main/RELEASING.md)).
 
@@ -73,16 +74,18 @@ plugins (`rsz slurm install` records the path of the `rsz` that ran it).
 
 ## Kubernetes webhook
 
-The Helm chart lives in the repo:
+The Helm chart lives in the repo; install it from a clone (it deploys the
+published `ghcr.io/unionai-oss/rsz` image):
 
 ```bash
+git clone https://github.com/unionai-oss/rightsizer && cd rightsizer
 helm install rightsizer deploy/helm/rightsizer -n rightsizer --create-namespace \
   --set cluster=prod-us-east-1 \
   --set history.postgres.url="$PG_URL" \
   --set watcher.prometheusUrl=http://prometheus-server.monitoring.svc
 ```
 
-Image: `ghcr.io/unionai-oss/rsz`. See [the chart README](https://github.com/unionai-oss/rightsizer/blob/main/deploy/helm/rightsizer/README.md)
+Image tags: `0.1.0`, `0.1` and `latest`. See [the chart README](https://github.com/unionai-oss/rightsizer/blob/main/deploy/helm/rightsizer/README.md)
 and the [Kubernetes guide](platforms/kubernetes.md).
 
 ## Python package
@@ -126,6 +129,7 @@ cd python/rightsizer && ../../.venv/bin/maturin develop   # rightsizer + rightsi
 ## Verify
 
 ```bash
+rsz --version          # rsz 0.1.0
 rsz config show        # the effective configuration
 rsz plugin list        # out-of-process plugins on PATH
 ```

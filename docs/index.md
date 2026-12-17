@@ -28,41 +28,28 @@ evidence ([the contract](guide/safety.md)).
 === "rsz CLI"
 
     ```bash
-    cargo install --path crates/rightsizer-cli   # Kubernetes, Slurm, daemon
+    brew install unionai-oss/tap/rightsizer   # or: uv tool install rightsizer-cli
     ```
 
 === "Python API"
 
     ```bash
-    python -m venv .venv && .venv/bin/pip install maturin -e python/rightsizer-runtime
-    cd python/rightsizer && ../../.venv/bin/maturin develop
+    uv add rightsizer                         # or: pip install rightsizer
     ```
 
 === "Kubernetes webhook"
 
     ```bash
-    helm install rightsizer deploy/helm/rightsizer -n rightsizer --create-namespace
+    helm install rightsizer deploy/helm/rightsizer -n rightsizer --create-namespace   # from a clone
     ```
 
 </div>
 
-Pre-release: no published binaries or wheels yet — every command above builds from a
-clone. See [Installation](guide/installation.md) for the full matrix.
+v0.1.0 is out: prebuilt `rsz` binaries, `.deb`/`.rpm` packages, wheels on PyPI and the
+`ghcr.io/unionai-oss/rsz` image. See [Installation](guide/installation.md) for the full matrix.
 
 <div class="rz-demo">
-  <div class="rz-term" role="img" aria-label="rsz recommend on a Kubernetes Job: against a 16Gi / 4 CPU prior, the estimator recommends 3Gi of memory and 1 CPU, and holds the reduction until trusted measured successes exist">
-    <div class="rz-term__bar">
-      <span class="rz-term__dots"><i></i><i></i><i></i></span>
-      <span class="rz-term__title">~/ml — rsz recommend -p k8s train.yaml</span>
-    </div>
-    <pre class="rz-term__body"><span class="t-pr">$</span> <span class="t-cmd">rsz recommend -p k8s train.yaml</span>
-<span class="t-dim">k8s://dev/ml/job/train/main [spec.template.spec.containers[main]]  mode recommend  estimator gbt@8a4a313</span>
-                <span class="t-mut">prior    recommended    applied</span>
-  <span class="t-key">memory</span>         16Gi            <span class="t-ok">3Gi</span>       16Gi
-  <span class="t-key">cpu</span>               4              <span class="t-ok">1</span>          4
-  <span class="t-mut">expected $0.1958 per run, p_fail 0.000</span>
-  <span class="t-warn">held memory: s3_not_met (no ladder; 0 of 0 measured successes fit (need 3))</span></pre>
-  </div>
+  <img class="rz-demo__gif" src="assets/demo.gif" alt="rsz recommend on a Kubernetes Job asking for 16Gi and 4 CPUs: five recorded runs peak at 5–6Gi, and rsz then recommends 12Gi and 3 CPUs while holding the applied requests at the prior until trusted measured successes exist">
 </div>
 
 The reduction is *recommended but held*: manual outcomes are unverified, and a reduction
@@ -160,7 +147,7 @@ npx skills add unionai-oss/rightsizer     # or: ./skills/install.sh
 
 ## Help build rightsizer
 
-rightsizer is pre-release and built in the open. The design lives in the repository —
+rightsizer is pre-1.0 and built in the open. The design lives in the repository —
 the [architecture](https://github.com/unionai-oss/rightsizer/blob/main/docs/ARCHITECTURE.md)
 and the [design specs](https://github.com/unionai-oss/rightsizer/tree/main/docs/spec) —
 and the [Development](development.md) page covers setting up a working copy, running
