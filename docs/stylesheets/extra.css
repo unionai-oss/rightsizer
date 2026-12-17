@@ -194,3 +194,43 @@
   .md-typeset .md-button.rz-btn,
   .md-typeset .md-button.rz-btn .twemoji { transition: none; }
 }
+
+/* Supported platforms logo strip on the home page. */
+.md-typeset .rz-logos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));
+  gap: .65rem;
+  margin: 1.2em 0 1.6em;
+}
+.md-typeset .rz-logos a.rz-logo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .85rem .5rem;
+  border-radius: .75rem;
+  border: 1px solid color-mix(in srgb, var(--md-default-fg-color) 12%, transparent);
+  background: color-mix(in srgb, var(--md-primary-fg-color) 4%, transparent);
+  color: var(--md-default-fg-color);
+  text-decoration: none;
+  font-size: .78rem;
+  font-weight: 600;
+  transition: transform .15s ease, border-color .15s ease, background-color .15s ease;
+}
+.md-typeset .rz-logos a.rz-logo-card:hover,
+.md-typeset .rz-logos a.rz-logo-card:focus {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--md-primary-fg-color) 55%, transparent);
+  background: color-mix(in srgb, var(--md-primary-fg-color) 10%, transparent);
+  color: var(--md-default-fg-color);
+}
+.md-typeset .rz-logos a.rz-logo-card img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset .rz-logos a.rz-logo-card { transition: none; }
+}

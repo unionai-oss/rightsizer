@@ -26,13 +26,69 @@ requests, or enforce them under an explicit
 - circuit breakers trip on any failure it caused.
 
 One engine and one history store (a local directory, sqlite, postgres, S3, GCS
-or Azure) sit behind every surface: **Kubernetes** (CLI and admission webhook),
-**Slurm** (CLI and Lua plugins), **Flyte v2**, **Ray**, plain **Python**, and
-other schedulers through out-of-process plugins.
+or Azure) sit behind every surface, plus other schedulers through
+[out-of-process plugins](https://unionai-oss.github.io/rightsizer/guide/platforms/plugins/).
+
+## Supported platforms
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/kubernetes/">
+        <img src="docs/assets/logos/kubernetes.svg" width="36" height="36" alt="Kubernetes"><br>
+        <sub><b>Kubernetes</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/slurm/">
+        <img src="docs/assets/logos/slurm.svg" width="36" height="36" alt="Slurm"><br>
+        <sub><b>Slurm</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/flyte/">
+        <img src="docs/assets/logos/flyte.svg" width="36" height="36" alt="Flyte v2"><br>
+        <sub><b>Flyte v2</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/ray/">
+        <img src="docs/assets/logos/ray.svg" width="36" height="36" alt="Ray"><br>
+        <sub><b>Ray</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/managed-ml/">
+        <img src="docs/assets/logos/vertex-ai.svg" width="36" height="36" alt="Vertex AI"><br>
+        <sub><b>Vertex AI</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/managed-ml/">
+        <img src="docs/assets/logos/azure-ml.svg" width="36" height="36" alt="Azure ML"><br>
+        <sub><b>Azure ML</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/managed-ml/">
+        <img src="docs/assets/logos/databricks.svg" width="36" height="36" alt="Databricks"><br>
+        <sub><b>Databricks</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/reference/python-sdk/">
+        <img src="docs/assets/logos/python.svg" width="36" height="36" alt="Python"><br>
+        <sub><b>Python</b></sub>
+      </a>
+    </td>
+  </tr>
+</table>
+</div>
 
 ## Install
 
-The `rsz` CLI (Kubernetes, Slurm, plugins; no Python needed):
+The `rsz` CLI (Kubernetes, Slurm, Vertex AI, Azure ML, Databricks, plugins; no Python needed):
 
 ```bash
 brew install unionai-oss/tap/rightsizer     # macOS / Linux
@@ -49,6 +105,9 @@ The Python package (CPython 3.10+, Linux and macOS):
 uv add rightsizer                 # or: pip install rightsizer
 uv add 'rightsizer[flyte]'        # Flyte v2
 uv add 'rightsizer[ray]'          # Ray
+uv add 'rightsizer[vertex]'       # Vertex AI (or 'rightsizer[gcp]')
+uv add 'rightsizer[azureml]'      # Azure ML
+uv add 'rightsizer[databricks]'   # Databricks
 ```
 
 The Kubernetes webhook: the Helm chart in
@@ -57,9 +116,10 @@ The Kubernetes webhook: the Helm chart in
 [installation guide](https://unionai-oss.github.io/rightsizer/guide/installation/)
 has every option.
 
-## Examples
+## Usage examples
 
-### Kubernetes manifests
+<details open>
+<summary><img src="docs/assets/logos/kubernetes.svg" width="16" height="16" alt=""> <strong>Kubernetes</strong> — CLI manifests &amp; admission webhook</summary>
 
 ```console
 $ rsz recommend -p k8s train.yaml
@@ -81,25 +141,21 @@ helm install rightsizer deploy/helm/rightsizer -n rightsizer --create-namespace 
 kubectl label ns ml rightsizer.io/enabled=true
 ```
 
-### Slurm
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/slurm.svg" width="16" height="16" alt=""> <strong>Slurm</strong> — sbatch specs, Lua plugins &amp; sacct backfill</summary>
 
 ```bash
 rsz recommend -p slurm train.sbatch
+rsz slurm sbatch --watch -- train.sbatch       # OOM escalation ladder
+rsz history import slurm --since 30d           # verified sacct backfill
 ```
 
-### Python
+</details>
 
-```python
-import rightsizer as rs
-
-rs.configure(store="file:///tmp/rsz")
-ctx = rs.Context(key="train", prior=rs.Resources(cpu=4, memory="16Gi"),
-                 inputs=[rs.Input.sized("train.parquet", 1 << 30, "parquet")])
-d = rs.recommend(ctx)          # never raises; falls back to the prior
-rs.outcome(d, status="succeeded", memory_peak="5Gi", duration_s=1200)
-```
-
-### Flyte v2
+<details>
+<summary><img src="docs/assets/logos/flyte.svg" width="16" height="16" alt=""> <strong>Flyte v2</strong> — RightsizedEnvironment &amp; child-side measurement</summary>
 
 ```python
 import flyte
@@ -112,8 +168,109 @@ async def train(n: int) -> int:
     return sum(range(n))
 ```
 
-Each task call is sized by its parent action and measured in the child. More
-examples, covering Ray, plugins and the served models, are in the
+Each task call is sized by its parent action and measured in the child (`rsz flyte run|deploy|reconcile`).
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/ray.svg" width="16" height="16" alt=""> <strong>Ray</strong> — remote tasks, actors &amp; Ray Data</summary>
+
+```python
+import ray
+import rightsizer as rs
+
+ray.init()
+
+@rs.ray.remote(num_cpus=1, memory=2 * 2**30, key="embed")
+def embed(n: int) -> int:
+    return len(bytearray(n << 20))
+
+ray.get([embed.remote(64) for _ in range(4)])
+```
+
+Jobs: `rsz ray submit -- python job.py`.
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/vertex-ai.svg" width="16" height="16" alt=""> <strong>Vertex AI</strong> — CustomJob wrapper, manifest CLI &amp; Cloud Monitoring import</summary>
+
+```python
+from google.cloud import aiplatform
+import rightsizer as rs
+
+job = aiplatform.CustomJob(display_name="embed-train", worker_pool_specs=[...])
+rs.gcp.vertex.sized(job, project="acme-ml", self_report=True).run(sync=True)
+```
+
+```bash
+rsz recommend -p vertex custom-job.yaml
+rsz apply -p vertex --diff custom-job.yaml
+rsz history import vertex --project acme-ml --region us-central1 --since 30d
+```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/azure-ml.svg" width="16" height="16" alt=""> <strong>Azure ML</strong> — MLClient wrapper, YAML specs &amp; Azure Monitor import</summary>
+
+```python
+from azure.ai.ml import MLClient
+import rightsizer as rs
+
+ml = rs.azureml.sized(MLClient(...), self_report=True)
+ml.jobs.create_or_update(command_job)
+```
+
+```bash
+rsz recommend -p azureml train.yml
+rsz apply -p azureml --diff train.yml
+rsz history import azureml --subscription SUB --resource-group RG --workspace WS --since 30d
+```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/databricks.svg" width="16" height="16" alt=""> <strong>Databricks</strong> — WorkspaceClient wrapper, Asset Bundles &amp; cluster policies</summary>
+
+```python
+from databricks.sdk import WorkspaceClient
+import rightsizer as rs
+
+w = rs.databricks.sized(WorkspaceClient(), cloud="aws")
+w.jobs.submit(run_name="embed", tasks=[...])
+```
+
+```bash
+rsz recommend -p databricks databricks.yml
+rsz apply -p databricks --diff databricks.yml
+rsz history import databricks --since 30d
+```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/python.svg" width="16" height="16" alt=""> <strong>Python</strong> — direct SDK &amp; self-report runner</summary>
+
+```python
+import rightsizer as rs
+
+rs.configure(store="file:///tmp/rsz")
+ctx = rs.Context(key="train", prior=rs.Resources(cpu=4, memory="16Gi"),
+                 inputs=[rs.Input.sized("train.parquet", 1 << 30, "parquet")])
+d = rs.recommend(ctx)          # never raises; falls back to the prior
+rs.outcome(d, status="succeeded", memory_peak="5Gi", duration_s=1200)
+```
+
+Wrap any command to self-report cgroup / process memory and GPU peaks:
+
+```bash
+python -m rightsizer.run -- python train.py --epochs 10
+```
+
+</details>
+
+More examples, covering plugins and served models, are in the
 [quickstart](https://unionai-oss.github.io/rightsizer/guide/quickstart/).
 
 ## More

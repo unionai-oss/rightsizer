@@ -58,18 +58,171 @@ Slurm `sacct` importer write the verified records that unlock it.
 
 ## One engine, every platform
 
+<div class="rz-logos">
+  <a class="rz-logo-card" href="guide/platforms/kubernetes/">
+    <img src="assets/logos/kubernetes.svg" alt="Kubernetes">
+    <span>Kubernetes</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/slurm/">
+    <img src="assets/logos/slurm.svg" alt="Slurm">
+    <span>Slurm</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/flyte/">
+    <img src="assets/logos/flyte.svg" alt="Flyte v2">
+    <span>Flyte v2</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/ray/">
+    <img src="assets/logos/ray.svg" alt="Ray">
+    <span>Ray</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/managed-ml/">
+    <img src="assets/logos/vertex-ai.svg" alt="Vertex AI">
+    <span>Vertex AI</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/managed-ml/">
+    <img src="assets/logos/azure-ml.svg" alt="Azure ML">
+    <span>Azure ML</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/managed-ml/">
+    <img src="assets/logos/databricks.svg" alt="Databricks">
+    <span>Databricks</span>
+  </a>
+  <a class="rz-logo-card" href="reference/python-sdk/">
+    <img src="assets/logos/python.svg" alt="Python">
+    <span>Python</span>
+  </a>
+</div>
+
 | platform | entry points |
 |---|---|
 | **Kubernetes** | `rsz recommend` / `explain` / `apply` on manifests (Job, CronJob, Pod, JobSet, PyTorchJob, TrainJob, RayJob/RayCluster, Volcano Job); admission webhook + leader-elected watcher; Prometheus importer; node agent; `apply --watch` OOM ladder; Helm chart |
 | **Slurm** | `rsz recommend -p slurm job.sbatch`; `rsz serve` daemon + `cli_filter.lua` / `job_submit.lua` with HMAC-signed tokens; `sbatch` wrapper; `sacct` importer |
 | **Flyte v2** | `rightsizer.flyte`: task / environment / action / run levels, child-side measurement, deploy-time sizing and `reconcile`, `rsz flyte run\|deploy\|reconcile`, history backfill |
 | **Ray** | `rightsizer.ray`: `remote`, `rightsize`, `sized` (actors), `data.map_batches`, job submission (`rsz ray submit`), in-task measurement |
-| **Any Python code** | `rightsizer.recommend` / `outcome` / `decide_group`, `rightsizer.Engine` |
+| **Vertex AI** | `rsz recommend` / `explain` / `apply -p vertex` (CustomJob, KFP v2, BatchPredictionJob), `rsz audit`; `rightsizer.gcp.vertex.sized(job)`; Cloud Monitoring importer; `python -m rightsizer.run` |
+| **Azure ML** | `rsz recommend` / `explain` / `apply -p azureml` (Command, Pipeline, Parallel, K8s InstanceType, Serverless); `rightsizer.azureml.sized(ml_client)`; Azure Monitor importer |
+| **Databricks** | `rsz recommend` / `explain` / `apply -p databricks` (Asset Bundles, Jobs API; single-node & GPU clusters, cluster policy validation); `rightsizer.databricks.sized(client)`; `system.compute.node_timeline` importer |
+| **Any Python code** | `rightsizer.recommend` / `outcome` / `decide_group`, `rightsizer.Engine`, `python -m rightsizer.run -- CMD` |
 | **Other schedulers** | out-of-process plugins (`rsz-plugin-<kind>`, JSON-RPC `rightsizer-plugin/1` over stdio) and shims talking to `rsz serve` over a Unix socket or HTTP |
 | **Model serving** | `rightsizer serve` (Estimator Protocol v1) for [RightSize Bench](https://github.com/unionai-oss/rightsize-bench) models via vLLM, SGLang, transformers or an OpenAI-compatible endpoint; `rightsizer models convert` (trees) |
 
 One history store for every surface: a local directory, sqlite, postgres, or an object
 store (S3 and S3-compatible, GCS, Azure).
+
+## Usage examples
+
+=== "Kubernetes"
+
+    ```bash
+    rsz recommend -p k8s train.yaml
+    rsz explain -p k8s train.yaml
+
+    # Or size every pod at admission via the Helm chart:
+    helm install rightsizer deploy/helm/rightsizer -n rightsizer --create-namespace \
+      --set cluster=prod --set history.postgres.url="$PG_URL"
+    kubectl label ns ml rightsizer.io/enabled=true
+    ```
+
+=== "Slurm"
+
+    ```bash
+    rsz recommend -p slurm train.sbatch
+    rsz slurm sbatch --watch -- train.sbatch       # OOM escalation ladder
+    rsz history import slurm --since 30d           # verified sacct backfill
+    ```
+
+=== "Flyte v2"
+
+    ```python
+    import flyte
+    import rightsizer as rs
+
+    env = rs.flyte.RightsizedEnvironment(name="train", resources=flyte.Resources(cpu=2, memory="4Gi"))
+
+    @env.task
+    async def train(n: int) -> int:
+        return sum(range(n))
+    ```
+
+=== "Ray"
+
+    ```python
+    import ray
+    import rightsizer as rs
+
+    ray.init()
+
+    @rs.ray.remote(num_cpus=1, memory=2 * 2**30, key="embed")
+    def embed(n: int) -> int:
+        return len(bytearray(n << 20))
+
+    ray.get([embed.remote(64) for _ in range(4)])
+    ```
+
+=== "Vertex AI"
+
+    ```python
+    from google.cloud import aiplatform
+    import rightsizer as rs
+
+    job = aiplatform.CustomJob(display_name="embed-train", worker_pool_specs=[...])
+    rs.gcp.vertex.sized(job, project="acme-ml", self_report=True).run(sync=True)
+    ```
+
+    ```bash
+    rsz recommend -p vertex custom-job.yaml
+    rsz apply -p vertex --diff custom-job.yaml
+    rsz history import vertex --project acme-ml --region us-central1 --since 30d
+    ```
+
+=== "Azure ML"
+
+    ```python
+    from azure.ai.ml import MLClient
+    import rightsizer as rs
+
+    ml = rs.azureml.sized(MLClient(...), self_report=True)
+    ml.jobs.create_or_update(command_job)
+    ```
+
+    ```bash
+    rsz recommend -p azureml train.yml
+    rsz apply -p azureml --diff train.yml
+    rsz history import azureml --subscription SUB --resource-group RG --workspace WS --since 30d
+    ```
+
+=== "Databricks"
+
+    ```python
+    from databricks.sdk import WorkspaceClient
+    import rightsizer as rs
+
+    w = rs.databricks.sized(WorkspaceClient(), cloud="aws")
+    w.jobs.submit(run_name="embed", tasks=[...])
+    ```
+
+    ```bash
+    rsz recommend -p databricks databricks.yml
+    rsz apply -p databricks --diff databricks.yml
+    rsz history import databricks --since 30d
+    ```
+
+=== "Python"
+
+    ```python
+    import rightsizer as rs
+
+    rs.configure(store="file:///tmp/rsz")
+    ctx = rs.Context(key="train", prior=rs.Resources(cpu=4, memory="16Gi"),
+                     inputs=[rs.Input.sized("train.parquet", 1 << 30, "parquet")])
+    d = rs.recommend(ctx)          # never raises; falls back to the prior
+    rs.outcome(d, status="succeeded", memory_peak="5Gi", duration_s=1200)
+    ```
+
+    ```bash
+    # Self-report cgroup/process memory & GPU peaks from any command:
+    python -m rightsizer.run -- python train.py --epochs 10
+    ```
 
 ## Start here
 
@@ -155,12 +308,12 @@ every test suite, and where a contribution fits, from a doc typo to a new estima
 
 ## Status
 
-Pre-1.0 (`0.1.0`; milestones M0–M3 implemented). Install `rsz` with Homebrew,
-uv, cargo or the `.deb`/`.rpm` packages, and the Python package with uv or pip
-([installation](guide/installation.md)). `rsz audit`, `rsz suggest`, `rsz mcp` and
-the managed clouds (SageMaker, Batch, Modal, Vertex AI, Azure ML, Databricks),
-SkyPilot, dstack, Metaflow, Airflow are specified but not implemented. The
-current list of limitations lives in
+Pre-1.0 (`0.1.0`; milestones M0–M3 plus managed ML platforms Vertex AI, Azure
+ML, and Databricks implemented). Install `rsz` with Homebrew, uv, cargo or the
+`.deb`/`.rpm` packages, and the Python package with uv or pip
+([installation](guide/installation.md)). `rsz suggest`, `rsz mcp` and AWS
+managed clouds (SageMaker, Batch, Modal), SkyPilot, dstack, Metaflow, Airflow
+are specified but not implemented. The current list of limitations lives in
 [IMPLEMENTATION-NOTES.md](https://github.com/unionai-oss/rightsizer/blob/main/docs/IMPLEMENTATION-NOTES.md).
 
 ## Where to next
@@ -171,7 +324,8 @@ current list of limitations lives in
   [safety contract](guide/safety.md).
 - **Run it on your platform?** The [Kubernetes](guide/platforms/kubernetes.md),
   [Slurm](guide/platforms/slurm.md), [Flyte](guide/platforms/flyte.md),
-  [Ray](guide/platforms/ray.md), [plugins](guide/platforms/plugins.md) and
+  [Ray](guide/platforms/ray.md), [Managed ML](guide/platforms/managed-ml.md),
+  [plugins](guide/platforms/plugins.md) and
   [model-serving](guide/platforms/model-serving.md) guides.
 - **Looking something up?** The [CLI](reference/cli.md),
   [Python SDK](reference/python-sdk.md) and

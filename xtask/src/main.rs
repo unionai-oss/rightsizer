@@ -20,7 +20,7 @@ const CORE_SET: [&str; 6] = ["rightsizer-core", "rightsizer-features", "rightsiz
 
 const KUBE: [&str; 5] = ["kube", "kube-client", "kube-core", "kube-runtime", "k8s-openapi"];
 const POSTGRES: [&str; 3] = ["sqlx", "sqlx-postgres", "tokio-postgres"];
-const ADAPTERS: [&str; 4] = ["rightsizer-k8s", "rightsizer-slurm", "rightsizer-cli", "rightsizer-py"];
+const ADAPTERS: [&str; 5] = ["rightsizer-k8s", "rightsizer-slurm", "rightsizer-managed", "rightsizer-cli", "rightsizer-py"];
 
 /// Direct dependencies `rightsizer-core` may have (ARCHITECTURE.md §3).
 const CORE_ALLOWED: [&str; 8] = ["serde", "serde_json", "ulid", "chrono", "sha2", "thiserror", "enumflags2", "schemars"];
@@ -92,7 +92,7 @@ fn deps_check() -> Result<()> {
     check("rightsizer-k8s --no-default-features", &["-p", "rightsizer-k8s", "--no-default-features"], &KUBE, &mut failures)?;
     let mut py_forbidden: Vec<&str> = KUBE.to_vec();
     py_forbidden.extend(POSTGRES);
-    py_forbidden.extend(["axum", "rightsizer-k8s", "rightsizer-slurm"]);
+    py_forbidden.extend(["axum", "rightsizer-k8s", "rightsizer-slurm", "rightsizer-managed"]);
     check("rightsizer-py", &["-p", "rightsizer-py"], &py_forbidden, &mut failures)?;
     check("rsz --no-default-features --features slurm", &["-p", "rightsizer-cli", "--no-default-features", "--features", "slurm"], &KUBE, &mut failures)?;
     if failures.is_empty() {
