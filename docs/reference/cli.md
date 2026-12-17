@@ -14,18 +14,22 @@ TOML table separator). `rsz config show` prints the effective configuration;
 
 | command | what |
 |---|---|
-| `rsz recommend -p k8s\|slurm FILE` | what the submission should request; changes nothing |
+| `rsz recommend -p k8s\|slurm\|vertex\|azureml\|databricks FILE` | what the submission should request; changes nothing |
 | `rsz explain [-p PLATFORM] [FILE]` | distributions, cost table, bounds, holds, advisories |
-| `rsz apply [-p PLATFORM] [--diff] FILE` | rewrite requests into the manifest (`--diff` previews); signs the prior into `rightsizer.io/prior` |
+| `rsz apply [-p PLATFORM] [--diff] [--reconcile] FILE` | rewrite requests into the manifest (`--diff` previews); signs the prior for K8s, or performs increases-only minimal-diff scalar edits for managed ML (`--reconcile` allows reductions) |
+| `rsz audit [PATH...]` | audit one or more manifest files/directories and report recommendations, holds, and advisories |
 | `rsz shadow ...` | savings / would-fail / readiness report (SPEC §12.2) |
 | `rsz outcome KEY --status STATUS [--memory-peak Q --duration 20m ...]` | record a manual (unverified) outcome |
 
 `-p k8s` accepts Job, CronJob, Pod, JobSet, PyTorchJob, TrainJob, RayJob /
-RayCluster and Volcano Job manifests; `-p slurm` reads `#SBATCH` directives.
-Platforms come from `[k8s] cluster` / `[slurm] cluster` in the config (the
-tenant prefix, e.g. `k8s://dev/{namespace}`).
+RayCluster and Volcano Job manifests; `-p slurm` reads `#SBATCH` directives;
+`-p vertex` accepts CustomJob YAML/JSON, KFP v2 pipelines, and
+BatchPredictionJob specs; `-p azureml` accepts Command, Pipeline, Parallel,
+Kubernetes InstanceType, and Serverless specs; `-p databricks` accepts Asset
+Bundle YAML and Jobs API JSON. Tenant prefixes come from `[k8s]`, `[slurm]`,
+`[vertex]`, `[azureml]`, and `[databricks]` in the config.
 
-`apply` needs a signing key (it signs the original requests so
+`apply` on Kubernetes needs a signing key (it signs the original requests so
 `rsz k8s restore` can undo them):
 
 ```bash
@@ -39,7 +43,7 @@ rsz k8s restore ...                      # reverse webhook/apply mutations
 | command | what |
 |---|---|
 | `rsz history show KEY` | a key's records, newest first |
-| `rsz history import k8s\|slurm\|flyte ...` | backfill verified records (Prometheus/k8s events, `sacct --since 30d`, `flyte.remote --project P --domain D --since 30d --flyte-config FILE`) |
+| `rsz history import k8s\|slurm\|flyte\|vertex\|azureml\|databricks ...` | backfill verified records (Prometheus/k8s events, `sacct --since 30d`, `flyte.remote`, Cloud Monitoring, Azure Monitor, Databricks `system.compute.node_timeline`) |
 | `rsz history import jsonl FILE` | one RunRecord per line |
 | `rsz history export ...` | run records (and decisions, for Parquet) |
 | `rsz history compact` | compaction (a singleton job) |
@@ -59,12 +63,13 @@ history/memo TTLs (10 min).
 | `rsz plugin list` / `rsz plugin check NAME` | out-of-process plugins (`rsz-plugin-<kind>` on PATH or `[plugins.<kind>]`); `check` runs the conformance suite |
 | `rsz flyte run\|deploy\|reconcile ...` | needs `pip install 'rightsizer[flyte]'` (or `[flyte] python` / `RIGHTSIZER_PYTHON`): run-level policy (`--mode enforce`), deploy-time sizing, reconciliation |
 | `rsz ray submit -- python job.py` | needs `pip install 'rightsizer[ray]'` |
+| `rsz vertex\|azureml\|databricks ...` | delegates to `rightsizer.{vertex,azureml,databricks}.cli` (`catalog`, `import`, `apply`) |
 
 ## Not implemented yet (M4–M7)
 
-`rsz audit`, `rsz suggest`, `rsz mcp` exist and report "not implemented yet".
-Managed clouds (SageMaker, Batch, Modal, Vertex AI, Azure ML, Databricks),
-SkyPilot, dstack, Metaflow, Airflow: not implemented.
+`rsz suggest` and `rsz mcp` exist and report "not implemented yet".
+AWS managed clouds (SageMaker, Batch, Modal), SkyPilot, dstack, Metaflow,
+Airflow: not implemented.
 
 ## Sizing models from the CLI
 

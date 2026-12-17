@@ -9,6 +9,7 @@ members = [
     "crates/rightsizer-plugin",
     "crates/rightsizer-k8s",
     "crates/rightsizer-slurm",
+    "crates/rightsizer-managed",
     "crates/rightsizer-cli",
     "crates/rightsizer-py",
     "xtask",
@@ -22,6 +23,7 @@ default-members = [
     "crates/rightsizer-plugin",
     "crates/rightsizer-k8s",
     "crates/rightsizer-slurm",
+    "crates/rightsizer-managed",
     "crates/rightsizer-cli",
 ]
 
@@ -46,6 +48,7 @@ rightsizer-engine = { path = "crates/rightsizer-engine", version = "=0.1.0", def
 rightsizer-plugin = { path = "crates/rightsizer-plugin", version = "=0.1.0" }
 rightsizer-k8s = { path = "crates/rightsizer-k8s", version = "=0.1.0", default-features = false }
 rightsizer-slurm = { path = "crates/rightsizer-slurm", version = "=0.1.0" }
+rightsizer-managed = { path = "crates/rightsizer-managed", version = "=0.1.0" }
 
 # ── core set (pure) ─────────────────────────────────────────────────────
 serde = { version = "1.0.229", features = ["derive"] }

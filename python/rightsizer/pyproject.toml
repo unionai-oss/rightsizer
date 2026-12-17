@@ -11,7 +11,7 @@ description = "Size AI workload resource requests before they run (native core +
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-keywords = ["kubernetes", "slurm", "flyte", "ray", "gpu", "rightsizing"]
+keywords = ["kubernetes", "slurm", "flyte", "ray", "vertex-ai", "azureml", "databricks", "gpu", "rightsizing"]
 dependencies = ["rightsizer-runtime==0.1.0"]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -21,12 +21,16 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-# Platform integrations (ARCHITECTURE.md §1): `import rightsizer` imports neither.
+# Platform integrations (ARCHITECTURE.md §1): `import rightsizer` imports none of these.
 flyte = ["flyte>=2.13,<2.14"]
 ray = ["ray>=2.60"]
+vertex = ["google-cloud-aiplatform>=1.60", "google-cloud-monitoring>=2.20"]
+gcp = ["rightsizer[vertex]"]
+azureml = ["azure-ai-ml>=1.18", "azure-identity>=1.16", "azure-monitor-query>=1.3"]
+databricks = ["databricks-sdk>=0.30"]
 # History writes through fsspec (rightsizer-runtime's writer).
 fsspec = ["rightsizer-runtime[fsspec]==0.1.0"]
-# The `rsz` binary in the same environment (rsz flyte|ray delegate to this package).
+# The `rsz` binary in the same environment (rsz flyte|ray|vertex|azureml|databricks delegate here).
 cli = ["rightsizer-cli==0.1.0"]
 # Model serving (models.md; see src/rightsizer/models/DEPENDENCIES.md).
 # rightsizer serve with --backend vllm | sglang | openai: NumPy heads, no torch.

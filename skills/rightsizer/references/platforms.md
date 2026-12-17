@@ -57,6 +57,33 @@
   Ray's logical memory is not enforced by the platform → S3 evidence-only with
   a neighbour-risk premium; the in-task OOM path is measured.
 
+## Managed ML (Vertex AI, Azure ML, Databricks)
+
+- **Pure-Rust CLI** (`rsz` default `managed` feature):
+  `rsz recommend|explain|apply -p vertex|azureml|databricks FILE` and
+  `rsz audit PATH...`. Deploy-time `apply` defaults to increases-only minimal
+  scalar diffs; pass `--reconcile` to permit reductions.
+- **Vertex AI** (`pip install 'rightsizer[vertex]'` / `'rightsizer[gcp]'`):
+  `rs.gcp.vertex.sized(job)` wraps `CustomJob` (S1 fail-open, injects
+  `RIGHTSIZER_DECISION`); KFP v2 pipelines use inexact snap with advisory;
+  MIG (`gpu_partition_size`) holds GPU and requires `accelerator_count == 1`;
+  `rsz history import vertex` queries Cloud Monitoring (`AtLeast`, 60 s).
+- **Azure ML** (`pip install 'rightsizer[azureml]'`):
+  `rs.azureml.sized(ml_client)` wraps `MLClient.jobs.create_or_update` for
+  Command, Pipeline, and Parallel jobs (`instance_count > 1` held);
+  `shape_from_k8s_instance_type` maps K8s `InstanceType` CRs; Azure Monitor
+  node-level `CpuMemoryUtilizationMegabytes` has conflicting bounds so the
+  importer emits `memory_peak = None`.
+- **Databricks** (`pip install 'rightsizer[databricks]'`):
+  `rs.databricks.sized(client)` wraps `WorkspaceClient.jobs.submit`/`create`;
+  v1 sizes single-node and GPU clusters only (multi-node Spark held with
+  underutilization advisories; serverless without `hardware_accelerator`
+  skipped); `ClusterPolicy` validates `allowlist`/`fixed`/`forbidden`/`regex`/
+  `range` rules; `node_timeline` `mem_used_percent` emits `memory_peak = None`.
+- **Self-report runner**: `python -m rightsizer.run -- CMD` (or
+  `self_report=True` on Vertex/Azure ML wrappers) captures exact container /
+  process memory and NVML peaks from inside any managed ML job.
+
 ## Plugins and the daemon
 
 - Out-of-process plugins: an executable `rsz-plugin-<kind>` on PATH (or

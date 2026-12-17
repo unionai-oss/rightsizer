@@ -67,7 +67,7 @@ prebuilt binary (Linux x86_64/aarch64 with glibc 2.17+, macOS arm64/x86_64).
     | `--features remote` | the Estimator Protocol client (call served models from the CLI) |
     | `--no-default-features --features slurm` | a Slurm-only build without `kube-rs` |
 
-    Default features: `k8s`, `slurm`, `postgres`.
+    Default features: `k8s`, `slurm`, `managed`, `postgres`.
 
 The `.deb` and `.rpm` install `/usr/bin/rsz`, a stable path for the Slurm Lua
 plugins (`rsz slurm install` records the path of the `rsz` that ran it).
@@ -98,6 +98,9 @@ Wheels for CPython 3.10+ on Linux (x86_64, aarch64) and macOS (arm64, x86_64).
 | Python API | `uv add rightsizer` |
 | Flyte v2 | `uv add 'rightsizer[flyte]'` |
 | Ray | `uv add 'rightsizer[ray]'` |
+| Vertex AI (GCP) | `uv add 'rightsizer[vertex]'` (or `'rightsizer[gcp]'`) |
+| Azure ML | `uv add 'rightsizer[azureml]'` |
+| Databricks | `uv add 'rightsizer[databricks]'` |
 | Model serving | `uv add 'rightsizer[serve]'` (NumPy, no torch) |
 | In-process transformers backend | `uv add 'rightsizer[torch]'` |
 | Trees conversion (`rightsizer models convert`) | `uv add 'rightsizer[trees]'` |
@@ -112,11 +115,13 @@ uvx rightsizer --version
 uvx --from 'rightsizer[serve]' rightsizer serve --help
 ```
 
-`import rightsizer` imports neither Flyte nor Ray. `rsz flyte …`, `rsz ray …`
-and `rsz history import flyte` delegate to the Python package. They run
-`python3 -m rightsizer…` (or `$RIGHTSIZER_PYTHON`), so install `rightsizer[cli]`
-into the environment that has Flyte or Ray, or point `RIGHTSIZER_PYTHON` at its
-interpreter. Without the package they print the install hint.
+`import rightsizer` imports none of Flyte, Ray, or the cloud SDKs. `rsz flyte …`,
+`rsz ray …`, `rsz vertex|azureml|databricks …`, and
+`rsz history import flyte|vertex|azureml|databricks` delegate to the Python
+package. They run `python3 -m rightsizer…` (or `$RIGHTSIZER_PYTHON`), so install
+`rightsizer[cli]` into the environment that has the SDK, or point
+`RIGHTSIZER_PYTHON` at its interpreter. Without the package they print the
+install hint.
 
 ## From source
 

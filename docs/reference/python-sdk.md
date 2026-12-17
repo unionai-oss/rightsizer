@@ -5,13 +5,16 @@
 pip install rightsizer                 # core (native _core module)
 pip install 'rightsizer[flyte]'        # rightsizer.flyte
 pip install 'rightsizer[ray]'          # rightsizer.ray
+pip install 'rightsizer[vertex]'       # rightsizer.vertex / rightsizer.gcp.vertex (or 'rightsizer[gcp]')
+pip install 'rightsizer[azureml]'      # rightsizer.azureml
+pip install 'rightsizer[databricks]'   # rightsizer.databricks
 pip install 'rightsizer[serve]'        # rightsizer serve / rightsizer.serve (NumPy, no torch)
 pip install 'rightsizer[torch]'        # in-process transformers backend
 pip install 'rightsizer[trees]'        # rightsizer models convert
 ```
 
-`import rightsizer` imports neither Flyte nor Ray nor torch; heavy dependencies
-are imported where they are used.
+`import rightsizer` imports none of Flyte, Ray, torch, or the cloud SDKs; heavy
+dependencies are imported lazily where they are used.
 
 ## Engine and configuration
 
@@ -36,7 +39,7 @@ credentials explicitly (never through `os.environ`).
 
 ```python
 ctx = rs.Context(
-    key="k8s://dev/ml/job/etl/main",            # or python://, slurm://, flyte://, ray://
+    key="k8s://dev/ml/job/etl/main",            # or python://, slurm://, flyte://, ray://, gcp://, azure://, databricks://
     prior=rs.Resources(cpu=4, memory="16Gi"),   # cores or "500m"; bytes or "16Gi"; gpu="A100-80G:1"
     code=rs.Code.from_source(SRC),              # or from_path / from_digest / from_callable
     inputs=[rs.Input.from_uri("s3://b/x.parquet", format="parquet", bytes=1 << 30),
@@ -70,7 +73,9 @@ Manual outcomes are `self_report` / `unverified`: they inform `history-peak`
 but do **not** unlock reductions (S3 needs trusted measured successes).
 `rs.build_record(d, ...)` builds a `RunRecord` directly;
 `rightsizer_runtime.RunRecordWriter` writes shards from any Python worker
-(`pip install 'rightsizer[fsspec]'` for remote stores).
+(`pip install 'rightsizer[fsspec]'` for remote stores); and
+`python -m rightsizer.run -- CMD` wraps any subprocess with cgroup/RSS/NVML
+measurement and self-reporting.
 
 ## Platform modules
 
@@ -85,6 +90,12 @@ import rightsizer.ray as rr
 @rr.remote(num_cpus=1, memory=2 * 2**30, key="etl-chunk")   # sizing + in-task measurement
 def f(x): ...
 # also: rr.rightsize (decorator on existing ray.remote fns), sized actors, data.map_batches
+
+# Managed ML wrappers (S1 fail-open; inject RIGHTSIZER_DECISION)
+import rightsizer as rs
+rs.gcp.vertex.sized(custom_job, project="acme-ml", self_report=True).run()
+rs.azureml.sized(ml_client, self_report=True).jobs.create_or_update(job)
+rs.databricks.sized(workspace_client, cloud="aws").jobs.submit(run_name="etl", tasks=[...])
 ```
 
 ## Model stack (`rightsizer.models`, `rightsizer.serve`)

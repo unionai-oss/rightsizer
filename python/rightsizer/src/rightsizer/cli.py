@@ -18,9 +18,15 @@ import importlib
 import sys
 from typing import List, Optional
 
-_PLATFORMS = {"flyte": "rightsizer[flyte]", "ray": "rightsizer[ray]"}
+_PLATFORMS = {
+    "flyte": "rightsizer[flyte]",
+    "ray": "rightsizer[ray]",
+    "vertex": "rightsizer[vertex]",
+    "azureml": "rightsizer[azureml]",
+    "databricks": "rightsizer[databricks]",
+}
 
-USAGE = "usage: rightsizer {serve,models,flyte,ray,version} ..."
+USAGE = "usage: rightsizer {serve,models,flyte,ray,vertex,azureml,databricks,version} ..."
 
 
 def _platform(name: str, argv: List[str]) -> int:
