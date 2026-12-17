@@ -39,9 +39,7 @@ pub fn is_reduction(prior: &rightsizer_core::Requests, applied: &rightsizer_core
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rightsizer_core::{
-        Bytes, Censor, Confidence, Measurement, Mode, OutcomeSource, RunRecord, RunStatus, Trust, WorkloadKey,
-    };
+    use rightsizer_core::{Bytes, Censor, Confidence, Measurement, Mode, OutcomeSource, RunRecord, RunStatus, Trust, WorkloadKey};
     use rightsizer_engine::{Config, ContextInput, DecideRequest, Engine, Policy, store::Role};
     use rightsizer_plugin::{Adapter, AdapterEnv, Native, Patch, PlatformModel, SkipReason, apply_text_edits};
 
@@ -105,10 +103,7 @@ jobSpec:
 "#;
         let native = Native::Document { media_type: "application/yaml".into(), bytes: yaml.as_bytes().to_vec() };
         let env = AdapterEnv {
-            settings: serde_json::json!({"project": "acme-ml", "principal": "trainer@acme.iam.gserviceaccount.com"})
-                .as_object()
-                .unwrap()
-                .clone(),
+            settings: serde_json::json!({"project": "acme-ml", "principal": "trainer@acme.iam.gserviceaccount.com"}).as_object().unwrap().clone(),
             ..Default::default()
         };
         let adapter = VertexAdapter::new(VertexSettings::from_env(&env));
@@ -307,20 +302,14 @@ resources:
 
         // Cluster policy rejects a node_type_id outside the allowlist.
         let bad_patch = Patch::Options {
-            options: serde_json::json!({"resources.jobs.train_job.job_clusters[gpu_single].new_cluster": "m5.xlarge"})
-                .as_object()
-                .unwrap()
-                .clone(),
+            options: serde_json::json!({"resources.jobs.train_job.job_clusters[gpu_single].new_cluster": "m5.xlarge"}).as_object().unwrap().clone(),
         };
         let rej = adapter.validate(&native, &bad_patch, &env).await.unwrap_err();
         assert_eq!(rej.reason, "cluster_policy");
 
         // Serverless job is skipped cleanly.
         let serverless = r#"{"name": "sl-job", "tasks": [{"task_key": "t1", "notebook_task": {"notebook_path": "/a"}}]}"#;
-        let ex2 = adapter
-            .extract(&Native::Document { media_type: "application/json".into(), bytes: serverless.as_bytes().to_vec() }, &env)
-            .await
-            .unwrap();
+        let ex2 = adapter.extract(&Native::Document { media_type: "application/json".into(), bytes: serverless.as_bytes().to_vec() }, &env).await.unwrap();
         assert!(matches!(ex2.skip, Some(SkipReason::Unsupported { .. })));
     }
 }

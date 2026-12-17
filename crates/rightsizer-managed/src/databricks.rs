@@ -17,15 +17,12 @@ use rightsizer_core::{
     AcceleratorId, Axis, AxisSet, Constraints, ContextSeed, Hold, HoldReason, MilliCpu, PlatformRef, PlatformRetry, PlatformState, PriceModel, Prior,
     RequestModel, Requests, ResourceSpec, ScalarValue, Shape, Tenant, UnitId,
 };
-use rightsizer_plugin::{
-    AcceleratorMap, Adapter, AdapterEnv, Extracted, Native, Patch, PlatformModel, PluginError, Rejection, SkipReason, Unit,
-};
+use rightsizer_plugin::{AcceleratorMap, Adapter, AdapterEnv, Extracted, Native, Patch, PlatformModel, PluginError, Rejection, SkipReason, Unit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::catalog::{
-    databricks_catalog, extra_str, extra_u64, filter_catalog, find_shape, merge_catalog, parse_native_value, sanitize_segment, sanitize_suffix,
-    setting,
+    databricks_catalog, extra_str, extra_u64, filter_catalog, find_shape, merge_catalog, parse_native_value, sanitize_segment, sanitize_suffix, setting,
 };
 use crate::edit::replace_scalar;
 use crate::vertex::pick_matching_shape;
@@ -156,10 +153,7 @@ impl ClusterPolicy {
 
     /// Filter a catalog to shapes allowed by `node_type_id` rule, preserving `prior`.
     pub fn filter_shapes(&self, shapes: Vec<Shape>, prior: Option<&str>) -> Vec<Shape> {
-        shapes
-            .into_iter()
-            .filter(|s| Some(s.name.as_str()) == prior || self.check_node_type("node_type_id", &s.name).is_ok())
-            .collect()
+        shapes.into_iter().filter(|s| Some(s.name.as_str()) == prior || self.check_node_type("node_type_id", &s.name).is_ok()).collect()
     }
 }
 
@@ -186,37 +180,26 @@ fn is_single_node(cluster: &Value) -> bool {
     if let Some(nw) = cluster.get("num_workers").and_then(Value::as_u64) {
         return nw == 0;
     }
-    if cluster
-        .pointer("/spark_conf/spark.master")
-        .and_then(Value::as_str)
-        .is_some_and(|m| m.starts_with("local"))
-    {
+    if cluster.pointer("/spark_conf/spark.master").and_then(Value::as_str).is_some_and(|m| m.starts_with("local")) {
         return true;
     }
-    if cluster
-        .pointer("/custom_tags/ResourceClass")
-        .and_then(Value::as_str)
-        == Some("SingleNode")
-    {
+    if cluster.pointer("/custom_tags/ResourceClass").and_then(Value::as_str) == Some("SingleNode") {
         return true;
     }
     false
 }
 
 fn has_decision_marker(cluster: &Value) -> Option<String> {
-    cluster
-        .get("spark_env_vars")
-        .and_then(Value::as_object)
-        .and_then(|m| m.get("RIGHTSIZER_DECISION"))
-        .and_then(Value::as_str)
-        .map(str::to_string)
+    cluster.get("spark_env_vars").and_then(Value::as_object).and_then(|m| m.get("RIGHTSIZER_DECISION")).and_then(Value::as_str).map(str::to_string)
 }
 
 fn derive_tenant(doc: &Value, settings: &DatabricksSettings, env: &AdapterEnv) -> Result<Tenant, PluginError> {
     let ws = settings
         .workspace
         .as_deref()
-        .or_else(|| doc.pointer("/workspace/host").and_then(Value::as_str).map(|h| h.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/')))
+        .or_else(|| {
+            doc.pointer("/workspace/host").and_then(Value::as_str).map(|h| h.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/'))
+        })
         .or(env.namespace.as_deref())
         .unwrap_or("default");
     let run_as = settings
@@ -241,18 +224,8 @@ fn shape_to_prior(sh: &Shape) -> Prior {
     }
 }
 
-fn extract_cluster_unit(
-    cluster: &Value,
-    unit_id: String,
-    key_suffix: String,
-    max_retries: u32,
-    catalog: &[Shape],
-) -> Option<Unit> {
-    let node_type = cluster
-        .get("node_type_id")
-        .or_else(|| cluster.get("driver_node_type_id"))
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())?;
+fn extract_cluster_unit(cluster: &Value, unit_id: String, key_suffix: String, max_retries: u32, catalog: &[Shape]) -> Option<Unit> {
+    let node_type = cluster.get("node_type_id").or_else(|| cluster.get("driver_node_type_id")).and_then(Value::as_str).filter(|s| !s.is_empty())?;
     let single = is_single_node(cluster);
     let mut constraints = Constraints::default();
     if !single {
@@ -267,25 +240,13 @@ fn extract_cluster_unit(
             HoldReason::Platform,
             "multi-node Spark cluster: advisories only in v1 (single-node and GPU clusters only)",
         ));
-        constraints.held.push(Hold::with(
-            Axis::GpuType,
-            HoldReason::Platform,
-            "multi-node Spark cluster: advisories only in v1",
-        ));
+        constraints.held.push(Hold::with(Axis::GpuType, HoldReason::Platform, "multi-node Spark cluster: advisories only in v1"));
     }
     let prior = match find_shape(catalog, node_type) {
         Some(sh) => shape_to_prior(sh),
         None => {
-            constraints.held.push(Hold::with(
-                Axis::Memory,
-                HoldReason::Platform,
-                format!("node_type_id {node_type:?} not in catalog"),
-            ));
-            constraints.held.push(Hold::with(
-                Axis::Cpu,
-                HoldReason::Platform,
-                format!("node_type_id {node_type:?} not in catalog"),
-            ));
+            constraints.held.push(Hold::with(Axis::Memory, HoldReason::Platform, format!("node_type_id {node_type:?} not in catalog")));
+            constraints.held.push(Hold::with(Axis::Cpu, HoldReason::Platform, format!("node_type_id {node_type:?} not in catalog")));
             Prior::default()
         }
     };
@@ -309,16 +270,7 @@ fn extract_cluster_unit(
         seed.manifest.extra.insert("num_workers".into(), ScalarValue::Int(nw as i64));
     }
 
-    Some(Unit {
-        id: UnitId(unit_id),
-        group: None,
-        key_suffix,
-        prior,
-        seed,
-        constraints,
-        distributed: !single,
-        key: None,
-    })
+    Some(Unit { id: UnitId(unit_id), group: None, key_suffix, prior, seed, constraints, distributed: !single, key: None })
 }
 
 fn extract_serverless_gpu_unit(accel: &str, unit_id: String, key_suffix: String, catalog: &[Shape]) -> Unit {
@@ -326,11 +278,7 @@ fn extract_serverless_gpu_unit(accel: &str, unit_id: String, key_suffix: String,
     let prior = match find_shape(catalog, accel) {
         Some(sh) => shape_to_prior(sh),
         None => {
-            constraints.held.push(Hold::with(
-                Axis::GpuType,
-                HoldReason::Platform,
-                format!("hardware_accelerator {accel:?} not in catalog"),
-            ));
+            constraints.held.push(Hold::with(Axis::GpuType, HoldReason::Platform, format!("hardware_accelerator {accel:?} not in catalog")));
             Prior::default()
         }
     };
@@ -338,26 +286,10 @@ fn extract_serverless_gpu_unit(accel: &str, unit_id: String, key_suffix: String,
     seed.manifest.extra.insert("hardware_accelerator".into(), ScalarValue::Str(accel.into()));
     seed.manifest.extra.insert("serverless_gpu".into(), ScalarValue::Bool(true));
     seed.manifest.extra.insert("pricing_basis".into(), ScalarValue::Str("vm_only".into()));
-    Unit {
-        id: UnitId(unit_id),
-        group: None,
-        key_suffix,
-        prior,
-        seed,
-        constraints,
-        distributed: false,
-        key: None,
-    }
+    Unit { id: UnitId(unit_id), group: None, key_suffix, prior, seed, constraints, distributed: false, key: None }
 }
 
-fn extract_job_clusters(
-    job_prefix: &str,
-    job_name: &str,
-    job: &Value,
-    catalog: &[Shape],
-    units: &mut Vec<Unit>,
-    already_sized: &mut Option<String>,
-) {
+fn extract_job_clusters(job_prefix: &str, job_name: &str, job: &Value, catalog: &[Shape], units: &mut Vec<Unit>, already_sized: &mut Option<String>) {
     if let Some(jcs) = job.get("job_clusters").and_then(Value::as_array) {
         for jc in jcs {
             let key = jc.get("job_cluster_key").and_then(Value::as_str).unwrap_or("cluster");
@@ -366,11 +298,8 @@ fn extract_job_clusters(
                     *already_sized = Some(did);
                     return;
                 }
-                let uid = if job_prefix.is_empty() {
-                    format!("job_clusters[{key}].new_cluster")
-                } else {
-                    format!("{job_prefix}.job_clusters[{key}].new_cluster")
-                };
+                let uid =
+                    if job_prefix.is_empty() { format!("job_clusters[{key}].new_cluster") } else { format!("{job_prefix}.job_clusters[{key}].new_cluster") };
                 let suffix = sanitize_suffix(&format!("job/{job_name}/cluster/{key}"), "job");
                 if let Some(u) = extract_cluster_unit(nc, uid, suffix, 0, catalog) {
                     units.push(u);
@@ -387,20 +316,12 @@ fn extract_job_clusters(
                     *already_sized = Some(did);
                     return;
                 }
-                let uid = if job_prefix.is_empty() {
-                    format!("tasks[{tkey}].new_cluster")
-                } else {
-                    format!("{job_prefix}.tasks[{tkey}].new_cluster")
-                };
+                let uid = if job_prefix.is_empty() { format!("tasks[{tkey}].new_cluster") } else { format!("{job_prefix}.tasks[{tkey}].new_cluster") };
                 let suffix = sanitize_suffix(&format!("job/{job_name}/{tkey}"), "job");
                 if let Some(u) = extract_cluster_unit(nc, uid, suffix, retries, catalog) {
                     units.push(u);
                 }
-            } else if let Some(accel) = task
-                .get("hardware_accelerator")
-                .or_else(|| task.pointer("/compute/hardware_accelerator"))
-                .and_then(Value::as_str)
-            {
+            } else if let Some(accel) = task.get("hardware_accelerator").or_else(|| task.pointer("/compute/hardware_accelerator")).and_then(Value::as_str) {
                 let uid = if job_prefix.is_empty() {
                     format!("tasks[{tkey}].hardware_accelerator")
                 } else {
@@ -416,11 +337,7 @@ fn extract_job_clusters(
             *already_sized = Some(did);
             return;
         }
-        let uid = if job_prefix.is_empty() {
-            "new_cluster".into()
-        } else {
-            format!("{job_prefix}.new_cluster")
-        };
+        let uid = if job_prefix.is_empty() { "new_cluster".into() } else { format!("{job_prefix}.new_cluster") };
         let suffix = sanitize_suffix(&format!("job/{job_name}"), "job");
         if let Some(u) = extract_cluster_unit(nc, uid, suffix, 0, catalog) {
             units.push(u);
@@ -458,8 +375,7 @@ impl DatabricksAdapter {
     pub fn state_for_unit(&self, unit: &Unit, env: &AdapterEnv) -> PlatformState {
         let settings = self.effective_settings(env);
         let catalog = settings.catalog();
-        let prior_nt = extra_str(&unit.seed.manifest.extra, "node_type_id")
-            .or_else(|| extra_str(&unit.seed.manifest.extra, "hardware_accelerator"));
+        let prior_nt = extra_str(&unit.seed.manifest.extra, "node_type_id").or_else(|| extra_str(&unit.seed.manifest.extra, "hardware_accelerator"));
         let mut shapes = filter_catalog(&catalog, prior_nt, &settings.families, settings.allowed_node_types.as_deref());
         if let Some(policy) = &settings.cluster_policy {
             shapes = policy.filter_shapes(shapes, prior_nt);
@@ -498,16 +414,9 @@ impl Adapter for DatabricksAdapter {
                     break;
                 }
             }
-        } else if doc.get("job_clusters").is_some()
-            || doc.get("tasks").is_some()
-            || doc.get("new_cluster").is_some()
-        {
+        } else if doc.get("job_clusters").is_some() || doc.get("tasks").is_some() || doc.get("new_cluster").is_some() {
             // Jobs API JSON (`jobs/create` or `jobs/runs/submit`)
-            let job_name = doc
-                .get("name")
-                .or_else(|| doc.get("run_name"))
-                .and_then(Value::as_str)
-                .unwrap_or("job");
+            let job_name = doc.get("name").or_else(|| doc.get("run_name")).and_then(Value::as_str).unwrap_or("job");
             extract_job_clusters("", job_name, &doc, &catalog, &mut units, &mut already_sized);
         } else {
             return Err(PluginError::InvalidNative(
@@ -516,18 +425,10 @@ impl Adapter for DatabricksAdapter {
         }
 
         if let Some(did) = already_sized {
-            return Ok(Extracted {
-                tenant,
-                units: vec![],
-                skip: Some(SkipReason::AlreadySized { decision_id: (!did.is_empty()).then_some(did) }),
-            });
+            return Ok(Extracted { tenant, units: vec![], skip: Some(SkipReason::AlreadySized { decision_id: (!did.is_empty()).then_some(did) }) });
         }
         if units.is_empty() {
-            return Ok(Extracted {
-                tenant,
-                units: vec![],
-                skip: Some(SkipReason::Unsupported { detail: "serverless job has no resource knobs".into() }),
-            });
+            return Ok(Extracted { tenant, units: vec![], skip: Some(SkipReason::Unsupported { detail: "serverless job has no resource knobs".into() }) });
         }
         Ok(Extracted { tenant, units, skip: None })
     }
@@ -547,11 +448,8 @@ impl Adapter for DatabricksAdapter {
                 for jc in jcs {
                     let key = jc.get("job_cluster_key").and_then(Value::as_str).unwrap_or("cluster");
                     if let Some(nt) = jc.pointer("/new_cluster/node_type_id").and_then(Value::as_str) {
-                        let uid = if prefix.is_empty() {
-                            format!("job_clusters[{key}].new_cluster")
-                        } else {
-                            format!("{prefix}.job_clusters[{key}].new_cluster")
-                        };
+                        let uid =
+                            if prefix.is_empty() { format!("job_clusters[{key}].new_cluster") } else { format!("{prefix}.job_clusters[{key}].new_cluster") };
                         unit_priors.push((uid, nt.into(), false));
                     }
                 }
@@ -560,16 +458,9 @@ impl Adapter for DatabricksAdapter {
                 for (idx, task) in tasks.iter().enumerate() {
                     let tkey = task.get("task_key").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("task-{idx}"));
                     if let Some(nt) = task.pointer("/new_cluster/node_type_id").and_then(Value::as_str) {
-                        let uid = if prefix.is_empty() {
-                            format!("tasks[{tkey}].new_cluster")
-                        } else {
-                            format!("{prefix}.tasks[{tkey}].new_cluster")
-                        };
+                        let uid = if prefix.is_empty() { format!("tasks[{tkey}].new_cluster") } else { format!("{prefix}.tasks[{tkey}].new_cluster") };
                         unit_priors.push((uid, nt.into(), false));
-                    } else if let Some(acc) = task
-                        .get("hardware_accelerator")
-                        .or_else(|| task.pointer("/compute/hardware_accelerator"))
-                        .and_then(Value::as_str)
+                    } else if let Some(acc) = task.get("hardware_accelerator").or_else(|| task.pointer("/compute/hardware_accelerator")).and_then(Value::as_str)
                     {
                         let uid = if prefix.is_empty() {
                             format!("tasks[{tkey}].hardware_accelerator")

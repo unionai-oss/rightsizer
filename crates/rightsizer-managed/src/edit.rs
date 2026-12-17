@@ -7,13 +7,7 @@ use rightsizer_plugin::TextEdit;
 /// matching `old_val` and build a minimal [`TextEdit`] replacing `old_val` with
 /// `new_val`. Searches from `start_offset` so repeated units in one document
 /// can be edited in order.
-pub fn replace_scalar(
-    text: &str,
-    keys: &[&str],
-    old_val: &str,
-    new_val: &str,
-    start_offset: usize,
-) -> Option<(TextEdit, usize)> {
+pub fn replace_scalar(text: &str, keys: &[&str], old_val: &str, new_val: &str, start_offset: usize) -> Option<(TextEdit, usize)> {
     if old_val == new_val || start_offset >= text.len() {
         return None;
     }
@@ -46,19 +40,10 @@ pub fn replace_scalar(
                         let start = start_offset + offset + base_in_line + rel;
                         let end = start + old_val.len();
                         // Verify word/quote boundaries so `n2-standard-4` does not match `n2-standard-48`.
-                        let before_ok = start == 0
-                            || !text.as_bytes()[start - 1].is_ascii_alphanumeric();
-                        let after_ok = end == text.len()
-                            || !text.as_bytes()[end].is_ascii_alphanumeric();
+                        let before_ok = start == 0 || !text.as_bytes()[start - 1].is_ascii_alphanumeric();
+                        let after_ok = end == text.len() || !text.as_bytes()[end].is_ascii_alphanumeric();
                         if before_ok && after_ok {
-                            return Some((
-                                TextEdit {
-                                    start,
-                                    end,
-                                    replacement: new_val.to_string(),
-                                },
-                                start_offset + offset + line.len(),
-                            ));
+                            return Some((TextEdit { start, end, replacement: new_val.to_string() }, start_offset + offset + line.len()));
                         }
                     }
                 }

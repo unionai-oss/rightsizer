@@ -13,17 +13,15 @@ use std::collections::BTreeMap;
 
 use async_trait::async_trait;
 use rightsizer_core::{
-    AcceleratorId, Axis, Bytes, Constraints, ContextSeed, GpuShape, Hold, HoldReason, MilliCpu, PlatformRef, PlatformRetry, PlatformState, PriceModel,
-    Prior, RequestModel, Requests, ResourceSpec, ScalarValue, Shape, Tenant, UnitId,
+    AcceleratorId, Axis, Bytes, Constraints, ContextSeed, GpuShape, Hold, HoldReason, MilliCpu, PlatformRef, PlatformRetry, PlatformState, PriceModel, Prior,
+    RequestModel, Requests, ResourceSpec, ScalarValue, Shape, Tenant, UnitId,
 };
-use rightsizer_plugin::{
-    AcceleratorMap, Adapter, AdapterEnv, Extracted, Native, Patch, PlatformModel, PluginError, Rejection, SkipReason, Unit,
-};
+use rightsizer_plugin::{AcceleratorMap, Adapter, AdapterEnv, Extracted, Native, Patch, PlatformModel, PluginError, Rejection, SkipReason, Unit};
 use serde_json::{Map, Value};
 
 use crate::catalog::{
-    default_reserved, extra_bool, extra_str, extra_u64, filter_catalog, find_shape, merge_catalog, parse_native_value, sanitize_segment,
-    sanitize_suffix, setting, vertex_catalog,
+    default_reserved, extra_bool, extra_str, extra_u64, filter_catalog, find_shape, merge_catalog, parse_native_value, sanitize_segment, sanitize_suffix,
+    setting, vertex_catalog,
 };
 use crate::edit::replace_scalar;
 
@@ -172,13 +170,7 @@ pub fn resolve_machine_spec(
 fn shape_to_prior(sh: &Shape) -> Prior {
     Prior {
         spec: ResourceSpec {
-            requests: Requests {
-                cpu: Some(sh.cpu),
-                memory: Some(sh.usable()),
-                gpu: sh.gpu,
-                ephemeral_storage: None,
-                shm: None,
-            },
+            requests: Requests { cpu: Some(sh.cpu), memory: Some(sh.usable()), gpu: sh.gpu, ephemeral_storage: None, shm: None },
             limits: Default::default(),
         },
         defaulted: Default::default(),
@@ -192,10 +184,7 @@ fn derive_tenant(doc: &Value, settings: &VertexSettings, env: &AdapterEnv) -> Re
         .as_deref()
         .or_else(|| {
             // Parse project from resource `name`: projects/{project}/locations/{loc}/...
-            doc.get("name")
-                .and_then(Value::as_str)
-                .and_then(|n| n.strip_prefix("projects/"))
-                .and_then(|rest| rest.split('/').next())
+            doc.get("name").and_then(Value::as_str).and_then(|n| n.strip_prefix("projects/")).and_then(|rest| rest.split('/').next())
         })
         .or(env.namespace.as_deref())
         .unwrap_or("default");
@@ -203,9 +192,7 @@ fn derive_tenant(doc: &Value, settings: &VertexSettings, env: &AdapterEnv) -> Re
         .principal
         .as_deref()
         .or(env.principal.as_deref())
-        .or_else(|| {
-            get_any(doc, &["job_spec", "jobSpec"]).and_then(|js| str_any(js, &["service_account", "serviceAccount"]))
-        })
+        .or_else(|| get_any(doc, &["job_spec", "jobSpec"]).and_then(|js| str_any(js, &["service_account", "serviceAccount"])))
         .unwrap_or("default");
     let t = format!("{}/{}", sanitize_segment(project, "default"), sanitize_segment(principal, "default"));
     Tenant::new(t).map_err(|e| PluginError::InvalidNative(e.to_string()))
@@ -246,21 +233,14 @@ impl VertexAdapter {
         }
         for pool in pools {
             if let Some(did) = has_decision_marker(pool) {
-                return Ok(Extracted {
-                    tenant,
-                    units: vec![],
-                    skip: Some(SkipReason::AlreadySized { decision_id: (!did.is_empty()).then_some(did) }),
-                });
+                return Ok(Extracted { tenant, units: vec![], skip: Some(SkipReason::AlreadySized { decision_id: (!did.is_empty()).then_some(did) }) });
             }
         }
         let catalog = settings.catalog();
         let display_name = str_any(doc, &["display_name", "displayName"]).unwrap_or("custom-job");
         let scheduling = get_any(job_spec, &["scheduling"]);
         let restart = scheduling.is_some_and(|s| bool_any(s, &["restart_job_on_worker_restart", "restartJobOnWorkerRestart"]));
-        let strategy = scheduling
-            .and_then(|s| str_any(s, &["strategy"]))
-            .or(settings.strategy.as_deref())
-            .unwrap_or("STANDARD");
+        let strategy = scheduling.and_then(|s| str_any(s, &["strategy"])).or(settings.strategy.as_deref()).unwrap_or("STANDARD");
         let labels: BTreeMap<String, String> = doc
             .get("labels")
             .and_then(Value::as_object)
@@ -298,16 +278,8 @@ impl VertexAdapter {
                 constraints.held.push(Hold::with(Axis::GpuType, HoldReason::Platform, "TPU topology set: machine spec held"));
             }
             if resolved.is_none() {
-                constraints.held.push(Hold::with(
-                    Axis::Memory,
-                    HoldReason::Platform,
-                    format!("machine_type {machine_type:?} not in catalog"),
-                ));
-                constraints.held.push(Hold::with(
-                    Axis::Cpu,
-                    HoldReason::Platform,
-                    format!("machine_type {machine_type:?} not in catalog"),
-                ));
+                constraints.held.push(Hold::with(Axis::Memory, HoldReason::Platform, format!("machine_type {machine_type:?} not in catalog")));
+                constraints.held.push(Hold::with(Axis::Cpu, HoldReason::Platform, format!("machine_type {machine_type:?} not in catalog")));
             }
 
             let mut seed = ContextSeed { labels: labels.clone(), ..Default::default() };
@@ -356,11 +328,7 @@ impl VertexAdapter {
             .get("executors")
             .and_then(Value::as_object)
             .ok_or_else(|| PluginError::InvalidNative("KFP IR missing deploymentSpec.executors".into()))?;
-        let pipeline_name = doc
-            .get("pipelineInfo")
-            .and_then(|p| p.get("name"))
-            .and_then(Value::as_str)
-            .unwrap_or("pipeline");
+        let pipeline_name = doc.get("pipelineInfo").and_then(|p| p.get("name")).and_then(Value::as_str).unwrap_or("pipeline");
         let mut units = Vec::new();
         for (exec_name, exec) in executors {
             let Some(container) = exec.get("container") else {
@@ -369,9 +337,8 @@ impl VertexAdapter {
             let res = container.get("resources");
             let mut defaulted = rightsizer_core::AxisSet::default();
             // Default Vertex Pipelines machine is e2-standard-4 (4 vCPU, 16 GiB).
-            let cpu_cores = res
-                .and_then(|r| get_any(r, &["cpuLimit", "resourceCpuLimit"]))
-                .and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+            let cpu_cores =
+                res.and_then(|r| get_any(r, &["cpuLimit", "resourceCpuLimit"])).and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
             let cpu = match cpu_cores {
                 Some(c) if c > 0.0 => MilliCpu((c * 1000.0).round() as u32),
                 _ => {
@@ -493,10 +460,7 @@ impl VertexAdapter {
             && cnt > 0
             && prior_mt.is_some_and(|m| m.starts_with("n1-"))
         {
-            shapes = shapes
-                .into_iter()
-                .filter_map(|s| resolve_machine_spec(&catalog, &self.accels, &s.name, Some(accel_str), Some(cnt)))
-                .collect();
+            shapes = shapes.into_iter().filter_map(|s| resolve_machine_spec(&catalog, &self.accels, &s.name, Some(accel_str), Some(cnt))).collect();
         }
         PlatformState {
             shapes: vec![],
@@ -585,11 +549,7 @@ impl Adapter for VertexAdapter {
         if patch.is_none() {
             return Ok(());
         }
-        let doc = parse_native_value(native).map_err(|e| Rejection {
-            reason: "invalid_native".into(),
-            detail: Some(e.to_string()),
-            field: None,
-        })?;
+        let doc = parse_native_value(native).map_err(|e| Rejection { reason: "invalid_native".into(), detail: Some(e.to_string()), field: None })?;
         let settings = self.effective_settings(env);
         let catalog = settings.catalog();
 

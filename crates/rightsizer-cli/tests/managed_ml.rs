@@ -2,9 +2,7 @@
 //! `explain -p`, `apply -p`, `audit`).
 
 use assert_cmd::Command;
-use rightsizer_core::{
-    Bytes, Censor, Confidence, Measurement, MilliCpu, OutcomeSource, Requests, ResourceSpec, RunRecord, RunStatus, Trust, WorkloadKey,
-};
+use rightsizer_core::{Bytes, Censor, Confidence, Measurement, MilliCpu, OutcomeSource, Requests, ResourceSpec, RunRecord, RunStatus, Trust, WorkloadKey};
 
 fn rsz() -> Command {
     #[allow(deprecated)]
@@ -75,44 +73,29 @@ fn vertex_recommend_apply_and_audit() {
     let hist = dir.path().join("hist.jsonl");
     write_history_jsonl(&hist, "gcp://acme/ml@acme.iam.gserviceaccount.com/custom-job/train-v1", 60, 6.0, 6);
 
-    rsz()
-        .args(["--config", cfg.to_str().unwrap(), "history", "import", "jsonl", hist.to_str().unwrap()])
-        .assert()
-        .success();
+    rsz().args(["--config", cfg.to_str().unwrap(), "history", "import", "jsonl", hist.to_str().unwrap()]).assert().success();
 
     // Recommend outputs a decision with a smaller catalog shape.
-    let out = rsz()
-        .args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "vertex", job_file.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "vertex", job_file.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let shape = v["shape"].as_str().expect("decision shape");
     assert_ne!(shape, "n2-standard-16");
 
     // Deploy-time apply WITHOUT --reconcile holds reductions (leaves n2-standard-16 untouched).
-    let no_rec = rsz()
-        .args(["--config", cfg.to_str().unwrap(), "apply", "-p", "vertex", job_file.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let no_rec = rsz().args(["--config", cfg.to_str().unwrap(), "apply", "-p", "vertex", job_file.to_str().unwrap()]).output().unwrap();
     assert!(no_rec.status.success(), "stderr: {}", String::from_utf8_lossy(&no_rec.stderr));
     assert!(String::from_utf8_lossy(&no_rec.stdout).contains("n2-standard-16"));
 
     // Deploy-time apply WITH --reconcile rewrites machineType.
-    let rec = rsz()
-        .args(["--config", cfg.to_str().unwrap(), "apply", "-p", "vertex", "--reconcile", job_file.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let rec = rsz().args(["--config", cfg.to_str().unwrap(), "apply", "-p", "vertex", "--reconcile", job_file.to_str().unwrap()]).output().unwrap();
     assert!(rec.status.success(), "stderr: {}", String::from_utf8_lossy(&rec.stderr));
     let rewritten = String::from_utf8_lossy(&rec.stdout);
     assert!(rewritten.contains(shape), "rewritten:\n{rewritten}");
     assert!(!rewritten.contains("n2-standard-16"));
 
     // Audit produces JSON report with platform metadata.
-    let aud = rsz()
-        .args(["--config", cfg.to_str().unwrap(), "-o", "json", "audit", "vertex", "--since", "30d"])
-        .output()
-        .unwrap();
+    let aud = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "audit", "vertex", "--since", "30d"]).output().unwrap();
     assert!(aud.status.success(), "stderr: {}", String::from_utf8_lossy(&aud.stderr));
     let av: serde_json::Value = serde_json::from_slice(&aud.stdout).unwrap();
     assert_eq!(av["platform"], "vertex");
@@ -140,10 +123,7 @@ fn azureml_and_databricks_recommend() {
         "type: command\nexperiment_name: cls\ncompute: azureml:cpu\nresources:\n  instance_type: Standard_D8s_v5\ncommand: python train.py\n",
     )
     .unwrap();
-    let out = rsz()
-        .args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "azureml", az_file.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "azureml", az_file.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["key"], "azure://sub1/ws1/dev/command/cls");
@@ -154,10 +134,7 @@ fn azureml_and_databricks_recommend() {
         "resources:\n  jobs:\n    train:\n      name: feat-train\n      tasks:\n        - task_key: fit\n          new_cluster:\n            spark_version: 15.4.x-scala2.12\n            node_type_id: m5.4xlarge\n            num_workers: 0\n",
     )
     .unwrap();
-    let out = rsz()
-        .args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "databricks", db_file.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "databricks", db_file.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["key"], "databricks://adb1/svc/job/feat-train/fit");

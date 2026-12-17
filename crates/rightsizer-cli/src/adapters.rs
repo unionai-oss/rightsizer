@@ -70,13 +70,7 @@ async fn units(
 /// adapters so e.g. KFP v2 pipelines use inexact `Snap` while CustomJobs use per-unit
 /// filtered `Catalog`).
 #[cfg(feature = "managed")]
-async fn units_with_state<A, F>(
-    adapter: &A,
-    state_for: F,
-    platform: &str,
-    native: Native,
-    env: &AdapterEnv,
-) -> Result<Vec<Vec<DecideRequest>>, Fail>
+async fn units_with_state<A, F>(adapter: &A, state_for: F, platform: &str, native: Native, env: &AdapterEnv) -> Result<Vec<Vec<DecideRequest>>, Fail>
 where
     A: Adapter + PlatformModel,
     F: Fn(&rightsizer_plugin::Unit) -> PlatformState,

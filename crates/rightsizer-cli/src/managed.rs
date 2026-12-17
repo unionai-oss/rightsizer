@@ -76,9 +76,15 @@ impl ManagedPlatform {
     /// Short integration tier summary printed in audit headers.
     pub fn tier_note(self) -> &'static str {
         match self {
-            Self::Vertex => "Vertex AI (CustomJobs: A/R/E via Catalog; KFP v2: A/R via inexact Snap; Batch: A/R; Cloud Monitoring 60s -> fast path: python -m rightsizer.run)",
-            Self::AzureMl => "Azure ML (Command/Pipeline/Parallel/K8s: A/R/E via Catalog; Azure Monitor 60s CPU memory conflicting-bounds -> fast path: python -m rightsizer.run)",
-            Self::Databricks => "Databricks (Single-node & GPU job clusters: A/R/E via Catalog + cluster policies; Multi-node Spark: advisories only; Serverless: skipped unless serverless GPU)",
+            Self::Vertex => {
+                "Vertex AI (CustomJobs: A/R/E via Catalog; KFP v2: A/R via inexact Snap; Batch: A/R; Cloud Monitoring 60s -> fast path: python -m rightsizer.run)"
+            }
+            Self::AzureMl => {
+                "Azure ML (Command/Pipeline/Parallel/K8s: A/R/E via Catalog; Azure Monitor 60s CPU memory conflicting-bounds -> fast path: python -m rightsizer.run)"
+            }
+            Self::Databricks => {
+                "Databricks (Single-node & GPU job clusters: A/R/E via Catalog + cluster policies; Multi-node Spark: advisories only; Serverless: skipped unless serverless GPU)"
+            }
         }
     }
 }
@@ -138,10 +144,7 @@ fn command(cfg: &Config, p: ManagedPlatform, config_path: Option<&Path>, store: 
 
 /// Delegate `rsz <vertex|azureml|databricks> ARGS…`.
 pub fn platform(cfg: &Config, config_path: Option<&Path>, store: Option<&str>, args: Vec<String>) -> Res {
-    let p = args
-        .first()
-        .and_then(|s| ManagedPlatform::parse(s))
-        .ok_or_else(|| Fail::parse("unknown managed platform"))?;
+    let p = args.first().and_then(|s| ManagedPlatform::parse(s)).ok_or_else(|| Fail::parse("unknown managed platform"))?;
     let (mut cmd, py) = command(cfg, p, config_path, store)?;
     cmd.args(&args[1..]);
     exec(cmd, &py, p)
@@ -196,17 +199,8 @@ pub fn adapter_env(cfg: &Config, p: ManagedPlatform) -> AdapterEnv {
 
 /// Pure-Rust `rsz apply -p <vertex|azureml|databricks> FILE [-f OUT] [--diff] [--reconcile]`.
 #[cfg(feature = "managed")]
-pub async fn apply(
-    cfg: &Config,
-    platform_name: &str,
-    file: &str,
-    out_path: Option<PathBuf>,
-    diff: bool,
-    reconcile: bool,
-    out: Format,
-) -> Res {
-    let p = ManagedPlatform::parse(platform_name)
-        .ok_or_else(|| Fail::parse(format!("apply -p {platform_name:?}: unsupported platform")))?;
+pub async fn apply(cfg: &Config, platform_name: &str, file: &str, out_path: Option<PathBuf>, diff: bool, reconcile: bool, out: Format) -> Res {
+    let p = ManagedPlatform::parse(platform_name).ok_or_else(|| Fail::parse(format!("apply -p {platform_name:?}: unsupported platform")))?;
     let bytes = crate::read_input(file)?;
     let text = String::from_utf8(bytes.clone()).map_err(|e| Fail::parse(e.to_string()))?;
     let media_type = if file.ends_with(".json") { "application/json" } else { "application/yaml" }.into();
@@ -273,13 +267,10 @@ where
     A: Adapter + PlatformModel,
     F: Fn(&rightsizer_plugin::Unit) -> rightsizer_core::PlatformState,
 {
-    let ex = adapter.extract(native, env).await.map_err(|e| {
-        if matches!(e, rightsizer_plugin::PluginError::InvalidNative(_)) {
-            Fail::parse(e.to_string())
-        } else {
-            Fail::other(e.to_string())
-        }
-    })?;
+    let ex = adapter
+        .extract(native, env)
+        .await
+        .map_err(|e| if matches!(e, rightsizer_plugin::PluginError::InvalidNative(_)) { Fail::parse(e.to_string()) } else { Fail::other(e.to_string()) })?;
     if let Some(skip) = &ex.skip {
         eprintln!("rsz: {}: skipped ({})", adapter.kind(), serde_json::to_string(skip).unwrap_or_default());
         return Ok((Patch::None, vec![]));
@@ -315,14 +306,7 @@ where
         } else {
             "kept"
         };
-        eprintln!(
-            "rsz: {} {}: {} (mode={}, shape={})",
-            d.key,
-            u.id,
-            status,
-            d.mode,
-            d.shape.as_deref().unwrap_or("-")
-        );
+        eprintln!("rsz: {} {}: {} (mode={}, shape={})", d.key, u.id, status, d.mode, d.shape.as_deref().unwrap_or("-"));
         summary.push(serde_json::json!({
             "key": d.key.to_string(),
             "unit": u.id.0,
@@ -333,13 +317,7 @@ where
     }
 
     let patch = adapter.render(native, &applied_pairs).await.map_err(|e| Fail::other(e.to_string()))?;
-    adapter.validate(native, &patch, env).await.map_err(|rej| {
-        Fail::other(format!(
-            "patch rejected ({}): {}",
-            rej.reason,
-            rej.detail.unwrap_or_default()
-        ))
-    })?;
+    adapter.validate(native, &patch, env).await.map_err(|rej| Fail::other(format!("patch rejected ({}): {}", rej.reason, rej.detail.unwrap_or_default())))?;
     Ok((patch, summary))
 }
 
@@ -372,14 +350,7 @@ fn unified_diff(a: &str, b: &str, name: &str) -> String {
 }
 
 /// `rsz audit <platform> [--since 30d] [--format text|json|html] [--from-jsonl FILE]` (SPEC §12.3).
-pub async fn audit(
-    cfg: &Config,
-    platform_name: &str,
-    since: &str,
-    format: Option<ReportFormat>,
-    from_jsonl: Option<String>,
-    out: Format,
-) -> Res {
+pub async fn audit(cfg: &Config, platform_name: &str, since: &str, format: Option<ReportFormat>, from_jsonl: Option<String>, out: Format) -> Res {
     let window = crate::parse_since(since)?;
     let managed = ManagedPlatform::parse(platform_name);
     let key_platform = managed.map(ManagedPlatform::key_platform).unwrap_or(platform_name);
@@ -411,11 +382,7 @@ pub async fn audit(
     }
 
     let now = eng.now();
-    let opts = ReplayOptions {
-        since: Some(now - chrono::Duration::from_std(window).unwrap_or_default()),
-        per_run: false,
-        ..Default::default()
-    };
+    let opts = ReplayOptions { since: Some(now - chrono::Duration::from_std(window).unwrap_or_default()), per_run: false, ..Default::default() };
     let report = eng.replay(records, &opts).await;
     let title = format!("rsz audit {platform_name}");
     let fmt = format.unwrap_or(match out {

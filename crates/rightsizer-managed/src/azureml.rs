@@ -14,9 +14,7 @@ use rightsizer_core::{
     AcceleratorId, Axis, AxisSet, Constraints, ContextSeed, Hold, HoldReason, MilliCpu, PlatformRef, PlatformRetry, PlatformState, PriceModel, Prior,
     RequestModel, Requests, ResourceSpec, ScalarValue, Shape, Tenant, UnitId,
 };
-use rightsizer_plugin::{
-    AcceleratorMap, Adapter, AdapterEnv, Extracted, Native, Patch, PlatformModel, PluginError, Rejection, SkipReason, Unit,
-};
+use rightsizer_plugin::{AcceleratorMap, Adapter, AdapterEnv, Extracted, Native, Patch, PlatformModel, PluginError, Rejection, SkipReason, Unit};
 use serde_json::{Map, Value};
 
 use crate::catalog::{
@@ -88,11 +86,7 @@ fn usage_from_tier(tier: Option<&str>) -> String {
 }
 
 fn has_decision_marker(obj: &Value) -> Option<String> {
-    obj.get("environment_variables")
-        .and_then(Value::as_object)
-        .and_then(|m| m.get("RIGHTSIZER_DECISION"))
-        .and_then(Value::as_str)
-        .map(str::to_string)
+    obj.get("environment_variables").and_then(Value::as_object).and_then(|m| m.get("RIGHTSIZER_DECISION")).and_then(Value::as_str).map(str::to_string)
 }
 
 fn derive_tenant(doc: &Value, settings: &AzureMlSettings, env: &AdapterEnv) -> Result<Tenant, PluginError> {
@@ -104,12 +98,7 @@ fn derive_tenant(doc: &Value, settings: &AzureMlSettings, env: &AdapterEnv) -> R
         .or(env.principal.as_deref())
         .or_else(|| doc.pointer("/systemData/createdBy").and_then(Value::as_str))
         .unwrap_or("default");
-    let t = format!(
-        "{}/{}/{}",
-        sanitize_segment(sub, "default"),
-        sanitize_segment(ws, "default"),
-        sanitize_segment(principal, "default"),
-    );
+    let t = format!("{}/{}/{}", sanitize_segment(sub, "default"), sanitize_segment(ws, "default"), sanitize_segment(principal, "default"),);
     Tenant::new(t).map_err(|e| PluginError::InvalidNative(e.to_string()))
 }
 
@@ -124,32 +113,13 @@ fn shape_to_prior(sh: &Shape) -> Prior {
     }
 }
 
-fn extract_job_unit(
-    obj: &Value,
-    unit_id: String,
-    key_suffix: String,
-    catalog: &[Shape],
-    default_tier: Option<&str>,
-) -> Unit {
+fn extract_job_unit(obj: &Value, unit_id: String, key_suffix: String, catalog: &[Shape], default_tier: Option<&str>) -> Unit {
     let resources = obj.get("resources");
-    let instance_type = resources
-        .and_then(|r| r.get("instance_type"))
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty());
-    let instance_count = resources
-        .and_then(|r| r.get("instance_count"))
-        .and_then(Value::as_u64)
-        .unwrap_or(1);
+    let instance_type = resources.and_then(|r| r.get("instance_type")).and_then(Value::as_str).filter(|s| !s.is_empty());
+    let instance_count = resources.and_then(|r| r.get("instance_count")).and_then(Value::as_u64).unwrap_or(1);
     let compute = obj.get("compute").and_then(Value::as_str).unwrap_or("serverless");
-    let job_tier = obj
-        .pointer("/queue_settings/job_tier")
-        .and_then(Value::as_str)
-        .or(default_tier)
-        .unwrap_or("Standard");
-    let max_retries = obj
-        .pointer("/retry_settings/max_retries")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as u32;
+    let job_tier = obj.pointer("/queue_settings/job_tier").and_then(Value::as_str).or(default_tier).unwrap_or("Standard");
+    let max_retries = obj.pointer("/retry_settings/max_retries").and_then(Value::as_u64).unwrap_or(0) as u32;
 
     let mut constraints = Constraints::default();
     let distributed = instance_count > 1;
@@ -163,16 +133,8 @@ fn extract_job_unit(
         Some(it) => match find_shape(catalog, it) {
             Some(sh) => shape_to_prior(sh),
             None => {
-                constraints.held.push(Hold::with(
-                    Axis::Memory,
-                    HoldReason::Platform,
-                    format!("instance_type {it:?} not in catalog"),
-                ));
-                constraints.held.push(Hold::with(
-                    Axis::Cpu,
-                    HoldReason::Platform,
-                    format!("instance_type {it:?} not in catalog"),
-                ));
+                constraints.held.push(Hold::with(Axis::Memory, HoldReason::Platform, format!("instance_type {it:?} not in catalog")));
+                constraints.held.push(Hold::with(Axis::Cpu, HoldReason::Platform, format!("instance_type {it:?} not in catalog")));
                 Prior::default()
             }
         },
@@ -204,16 +166,7 @@ fn extract_job_unit(
         seed.manifest.extra.insert("environment".into(), ScalarValue::Str(env_ref.to_string()));
     }
 
-    Unit {
-        id: UnitId(unit_id),
-        group: None,
-        key_suffix,
-        prior,
-        seed,
-        constraints,
-        distributed,
-        key: None,
-    }
+    Unit { id: UnitId(unit_id), group: None, key_suffix, prior, seed, constraints, distributed, key: None }
 }
 
 /// Azure Machine Learning [`Adapter`] and [`PlatformModel`].
@@ -273,56 +226,28 @@ impl Adapter for AzureMlAdapter {
         let tenant = derive_tenant(&doc, &settings, env)?;
         let catalog = settings.catalog();
         let job_type = doc.get("type").and_then(Value::as_str).unwrap_or("command");
-        let exp = doc
-            .get("experiment_name")
-            .or_else(|| doc.get("display_name"))
-            .or_else(|| doc.get("name"))
-            .and_then(Value::as_str)
-            .unwrap_or("job");
+        let exp = doc.get("experiment_name").or_else(|| doc.get("display_name")).or_else(|| doc.get("name")).and_then(Value::as_str).unwrap_or("job");
 
         if job_type == "pipeline" || doc.get("jobs").and_then(Value::as_object).is_some() {
-            let jobs = doc
-                .get("jobs")
-                .and_then(Value::as_object)
-                .ok_or_else(|| PluginError::InvalidNative("Azure ML pipeline missing jobs map".into()))?;
+            let jobs = doc.get("jobs").and_then(Value::as_object).ok_or_else(|| PluginError::InvalidNative("Azure ML pipeline missing jobs map".into()))?;
             let mut units = Vec::new();
             for (step_name, step_val) in jobs {
                 if has_decision_marker(step_val).is_some() {
                     continue;
                 }
                 let suffix = sanitize_suffix(&format!("pipeline/{exp}/{step_name}"), "pipeline");
-                units.push(extract_job_unit(
-                    step_val,
-                    format!("jobs.{step_name}.resources"),
-                    suffix,
-                    &catalog,
-                    settings.job_tier.as_deref(),
-                ));
+                units.push(extract_job_unit(step_val, format!("jobs.{step_name}.resources"), suffix, &catalog, settings.job_tier.as_deref()));
             }
-            let skip = if units.is_empty() {
-                Some(SkipReason::AlreadySized { decision_id: None })
-            } else {
-                None
-            };
+            let skip = if units.is_empty() { Some(SkipReason::AlreadySized { decision_id: None }) } else { None };
             return Ok(Extracted { tenant, units, skip });
         }
 
         if let Some(did) = has_decision_marker(&doc) {
-            return Ok(Extracted {
-                tenant,
-                units: vec![],
-                skip: Some(SkipReason::AlreadySized { decision_id: (!did.is_empty()).then_some(did) }),
-            });
+            return Ok(Extracted { tenant, units: vec![], skip: Some(SkipReason::AlreadySized { decision_id: (!did.is_empty()).then_some(did) }) });
         }
 
-        if doc.get("command").is_none()
-            && doc.get("resources").is_none()
-            && doc.get("compute").is_none()
-            && doc.get("type").is_none()
-        {
-            return Err(PluginError::InvalidNative(
-                "unrecognized Azure ML job spec: expected command/pipeline/parallel job with resources or compute".into(),
-            ));
+        if doc.get("command").is_none() && doc.get("resources").is_none() && doc.get("compute").is_none() && doc.get("type").is_none() {
+            return Err(PluginError::InvalidNative("unrecognized Azure ML job spec: expected command/pipeline/parallel job with resources or compute".into()));
         }
 
         let suffix = sanitize_suffix(&format!("{job_type}/{exp}"), "command");

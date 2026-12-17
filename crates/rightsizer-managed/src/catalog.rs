@@ -15,15 +15,7 @@ pub fn default_reserved(mem_bytes: u64) -> Bytes {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn shape(
-    name: &str,
-    vcpu: u32,
-    mem_gib: f64,
-    gpu: Option<(AcceleratorId, u32)>,
-    family: &str,
-    standard: f64,
-    spot: f64,
-) -> Shape {
+fn shape(name: &str, vcpu: u32, mem_gib: f64, gpu: Option<(AcceleratorId, u32)>, family: &str, standard: f64, spot: f64) -> Shape {
     let mem = (mem_gib * GIB as f64).round() as u64;
     let mut price = BTreeMap::new();
     price.insert("default".into(), standard);
@@ -301,12 +293,7 @@ pub fn merge_catalog(mut base: Vec<Shape>, extra: Vec<Shape>) -> Vec<Shape> {
 /// non-empty, in which case keep shapes in `families` ∪ {prior.family}), and
 /// intersect with `allowed` when given. Always preserves the prior shape itself
 /// if it is in the catalog.
-pub fn filter_catalog(
-    catalog: &[Shape],
-    prior_name: Option<&str>,
-    families: &[String],
-    allowed: Option<&[String]>,
-) -> Vec<Shape> {
+pub fn filter_catalog(catalog: &[Shape], prior_name: Option<&str>, families: &[String], allowed: Option<&[String]>) -> Vec<Shape> {
     let prior = prior_name.and_then(|n| catalog.iter().find(|s| s.name == n));
     let prior_family = prior.map(|s| s.family.as_str());
     catalog
@@ -342,23 +329,8 @@ pub fn find_shape<'a>(catalog: &'a [Shape], name: &str) -> Option<&'a Shape> {
 
 /// Sanitize a string into a valid `Tenant` segment (`[A-Za-z0-9._@+=,-]`, not `.`/`..`).
 pub fn sanitize_segment(raw: &str, fallback: &str) -> String {
-    let s: String = raw
-        .trim()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || "._@+=,-".contains(c) {
-                c
-            } else {
-                '-'
-            }
-        })
-        .take(120)
-        .collect();
-    if s.is_empty() || s == "." || s == ".." {
-        fallback.to_string()
-    } else {
-        s
-    }
+    let s: String = raw.trim().chars().map(|c| if c.is_ascii_alphanumeric() || "._@+=,-".contains(c) { c } else { '-' }).take(120).collect();
+    if s.is_empty() || s == "." || s == ".." { fallback.to_string() } else { s }
 }
 
 /// Sanitize a string into a valid workload key suffix.
@@ -366,15 +338,8 @@ pub fn sanitize_suffix(raw: &str, fallback: &str) -> String {
     let parts: Vec<String> = raw
         .split('/')
         .map(|seg| {
-            let clean: String = seg
-                .chars()
-                .filter(|c| !c.is_control() && !c.is_whitespace())
-                .collect();
-            if clean.is_empty() || clean == "." || clean == ".." {
-                String::new()
-            } else {
-                clean
-            }
+            let clean: String = seg.chars().filter(|c| !c.is_control() && !c.is_whitespace()).collect();
+            if clean.is_empty() || clean == "." || clean == ".." { String::new() } else { clean }
         })
         .filter(|s| !s.is_empty())
         .collect();
@@ -394,8 +359,7 @@ pub fn parse_native_value(native: &Native) -> Result<Value, PluginError> {
             if let Ok(v) = serde_json::from_slice::<Value>(bytes) {
                 return Ok(v);
             }
-            serde_norway::from_slice::<Value>(bytes)
-                .map_err(|e| PluginError::Parse(format!("failed to parse JSON/YAML document: {e}")))
+            serde_norway::from_slice::<Value>(bytes).map_err(|e| PluginError::Parse(format!("failed to parse JSON/YAML document: {e}")))
         }
         Native::Object { value } => Ok(value.clone()),
         Native::ApiCall { params, .. } => Ok(params.clone()),
@@ -403,10 +367,7 @@ pub fn parse_native_value(native: &Native) -> Result<Value, PluginError> {
 }
 
 /// Helper: deserialize a setting key from `AdapterEnv::settings`.
-pub fn setting<T: serde::de::DeserializeOwned>(
-    settings: &serde_json::Map<String, Value>,
-    key: &str,
-) -> Option<T> {
+pub fn setting<T: serde::de::DeserializeOwned>(settings: &serde_json::Map<String, Value>, key: &str) -> Option<T> {
     settings.get(key).and_then(|v| serde_json::from_value(v.clone()).ok())
 }
 
