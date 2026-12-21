@@ -15,6 +15,91 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 GIB = 1 << 30
 MIB = 1 << 20
 DEFAULT_RESERVED_FRAC = 0.05
+CONTROL_FLOW = (KeyboardInterrupt, SystemExit, GeneratorExit)
+
+
+def parse_bool(val: Any, default: bool = False) -> bool:
+    """Parse booleans safely, including string forms like ``'False'`` / ``'0'``."""
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    s = str(val).strip().lower()
+    if s in ("1", "true", "yes", "on"):
+        return True
+    if s in ("0", "false", "no", "off", ""):
+        return False
+    return default
+
+
+def platform_config(engine: Any, section: str) -> Dict[str, Any]:
+    """Read ``[<section>]`` from an Engine's loaded TOML config without raising."""
+    try:
+        if engine is None:
+            from rightsizer import default_engine
+
+            engine = default_engine()
+        cfg = getattr(engine, "config", None)
+        if isinstance(cfg, Mapping):
+            sec = cfg.get(section)
+            if isinstance(sec, Mapping):
+                return dict(sec)
+    except CONTROL_FLOW:
+        raise
+    except BaseException:
+        pass
+    return {}
+
+
+def decision_env_payload(
+    decision: Mapping[str, Any],
+    *,
+    fallback_key: str = "",
+    measured: bool = False,
+) -> Optional[str]:
+    """Encode ``RIGHTSIZER_DECISION`` as canonical ``DecisionEnv`` JSON (skipping ``mode == 'off'``)."""
+    mode_s = str(decision.get("mode") or "recommend").lower()
+    if mode_s == "off":
+        return None
+    d_id = str(decision.get("decision_id") or decision.get("id") or "").strip()
+    if not d_id:
+        return None
+    key = str(decision.get("key") or fallback_key or "").strip()
+    try:
+        from rightsizer_runtime.env import DecisionEnv
+        from rightsizer_runtime.wire import Mode, ResourceSpec
+
+        applied = decision.get("applied")
+        req_spec = ResourceSpec.from_dict(applied, allow_unknown=True) if isinstance(applied, Mapping) else None
+        return DecisionEnv(
+            decision_id=d_id,
+            key=key,
+            mode=Mode.parse(mode_s),
+            requested=req_spec,
+            measured=bool(measured),
+        ).to_json()
+    except Exception:
+        # Synthetic non-ULID mock decision IDs in tests pass through as bare string.
+        return d_id
+
+
+def extract_decision_id(raw: Any) -> Optional[str]:
+    """Extract a ``decision_id`` from either canonical ``DecisionEnv`` JSON or a bare ID string."""
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    if s.startswith("{"):
+        try:
+            obj = json.loads(s)
+            if isinstance(obj, Mapping) and obj.get("decision_id"):
+                return str(obj["decision_id"])
+        except Exception:
+            return None
+    return s
 
 
 def default_reserved(mem_bytes: int) -> int:
@@ -122,6 +207,11 @@ def is_reduction(prior_requests: Mapping[str, Any], applied_requests: Mapping[st
     a_cpu = applied_requests.get("cpu")
     if p_cpu is not None and a_cpu is not None and int(a_cpu) < int(p_cpu):
         return True
+    p_gpu = prior_requests.get("gpu")
+    a_gpu = applied_requests.get("gpu")
+    if isinstance(p_gpu, Mapping) and int(p_gpu.get("count") or 0) > 0:
+        if not isinstance(a_gpu, Mapping) or int(a_gpu.get("count") or 0) < int(p_gpu.get("count") or 0):
+            return True
     return False
 
 
@@ -230,12 +320,14 @@ def ingest_records(
             return dict(eng.import_runs(recs))
         except Exception:
             from rightsizer_runtime.record import RunRecordWriter
+            from rightsizer_runtime.wire import RunRecord
 
             w = RunRecordWriter(store_uri)
             inserted = 0
             for r in recs:
-                w.write(r)
-                inserted += 1
+                rec_obj = r if isinstance(r, RunRecord) else RunRecord.from_dict(r, allow_unknown=True)
+                if w.write(rec_obj):
+                    inserted += 1
             w.flush()
             return {"read": len(recs), "inserted": inserted}
     from rightsizer import default_engine

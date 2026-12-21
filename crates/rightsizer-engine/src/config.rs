@@ -88,6 +88,18 @@ pub struct Config {
     pub azureml: AzureMlConfig,
     /// Databricks integration (managed-ml.md §4).
     pub databricks: DatabricksConfig,
+    /// AWS SageMaker AI and AWS Batch integration (aws.md).
+    pub aws: AwsConfig,
+    /// Modal integration (modal.md).
+    pub modal: ModalConfig,
+    /// SkyPilot launcher integration (launchers.md §1).
+    pub skypilot: SkyPilotConfig,
+    /// dstack launcher integration (launchers.md §2).
+    pub dstack: DstackConfig,
+    /// Metaflow orchestrator integration (orchestrators.md §2).
+    pub metaflow: MetaflowConfig,
+    /// Apache Airflow orchestrator integration (orchestrators.md §3).
+    pub airflow: AirflowConfig,
     /// Daemon (`rsz serve`, plugins.md §3).
     pub serve: ServeConfig,
     /// Out-of-process plugins by kind (plugins.md §3.4).
@@ -703,6 +715,137 @@ pub struct DatabricksConfig {
     pub shapes: Vec<rightsizer_core::Shape>,
 }
 
+/// `[aws]` (aws.md §9).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AwsConfig {
+    /// AWS regions to inspect / size (default: `["us-west-2"]` at runtime).
+    pub regions: Vec<String>,
+    /// Fallback AWS account id when STS is unavailable offline.
+    pub account: Option<String>,
+    /// Fallback IAM role name when STS is unavailable offline.
+    pub role: Option<String>,
+    /// Python interpreter for `rsz aws …` / `rsz history import aws` delegation.
+    pub python: Option<PathBuf>,
+    /// Per-submission decision budget, ms (500).
+    pub decide_budget_ms: Option<u32>,
+    /// Mirror of the IAM `sagemaker:InstanceTypes` allow-list, if any.
+    pub allowed_instance_types: Option<Vec<String>>,
+    /// Tagging policy: `"off"` (default) or `"auto"` (after `iam:SimulatePrincipalPolicy`).
+    pub tag: Option<String>,
+    /// Default AWS Batch compute platform (`"EC2"`, `"FARGATE"`, `"EKS"`).
+    pub platform_type: Option<String>,
+    /// Local catalog JSON override.
+    pub catalog_path: Option<PathBuf>,
+    /// Additional or overridden catalog shapes.
+    pub shapes: Vec<rightsizer_core::Shape>,
+    /// `[aws.sagemaker]` settings.
+    pub sagemaker: AwsSageMakerConfig,
+    /// `[aws.audit]` settings.
+    pub audit: AwsAuditConfig,
+}
+
+/// `[aws.sagemaker]` (aws.md §9).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AwsSageMakerConfig {
+    /// CPU families a type may move between (GPU families need `allow_gpu_type_change`).
+    pub families: Vec<String>,
+}
+
+/// `[aws.audit]` (aws.md §8, §9).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AwsAuditConfig {
+    /// Derive tenant identity from CloudTrail `userIdentity` (`Verified` records).
+    pub cloudtrail: bool,
+}
+
+/// `[modal]` (modal.md).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ModalConfig {
+    /// Modal workspace name (`modal://{workspace}/{environment}`).
+    pub workspace: Option<String>,
+    /// Modal environment name.
+    pub environment: Option<String>,
+    /// Python interpreter for `rsz modal …` / `rsz history import modal` delegation.
+    pub python: Option<PathBuf>,
+    /// Maximum distinct variant shapes per function per 24 h (4).
+    pub max_variants: Option<u32>,
+    /// Maximum acceptable importer lag before reductions become recommend-only (30m).
+    #[serde(with = "humantime_serde::option", skip_serializing_if = "Option::is_none")]
+    pub import_max_lag: Option<Duration>,
+    /// Allow CPU/memory changes on functions with a GPU fallback list (default false).
+    pub allow_fallback_collapse: bool,
+    /// Per-call decision budget, ms.
+    pub decide_budget_ms: Option<u32>,
+}
+
+/// `[skypilot]` (launchers.md §1).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SkyPilotConfig {
+    /// SkyPilot workspace (`sky://{workspace}/{user}`).
+    pub workspace: Option<String>,
+    /// Fallback SkyPilot user name for offline CLI runs.
+    pub user: Option<String>,
+    /// Python interpreter for `rsz skypilot …` delegation.
+    pub python: Option<PathBuf>,
+    /// Per-request decision budget, ms (1000).
+    pub decide_budget_ms: Option<u32>,
+    /// Backends that have a verified outcome path and may enforce reductions.
+    pub enforce_backends: Vec<String>,
+    /// Additional or overridden catalog shapes.
+    pub shapes: Vec<rightsizer_core::Shape>,
+}
+
+/// `[dstack]` (launchers.md §2).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DstackConfig {
+    /// dstack server URL.
+    pub server_url: Option<String>,
+    /// Environment variable holding the dstack API token.
+    pub token_env: Option<String>,
+    /// dstack project (`dstack://{project}/{user}`).
+    pub project: Option<String>,
+    /// Fallback dstack user name for offline CLI runs.
+    pub user: Option<String>,
+    /// Python interpreter for `rsz dstack …` / `rsz history import dstack` delegation.
+    pub python: Option<PathBuf>,
+    /// Per-request decision budget, ms (1000).
+    pub decide_budget_ms: Option<u32>,
+    /// Additional or overridden catalog shapes.
+    pub shapes: Vec<rightsizer_core::Shape>,
+}
+
+/// `[metaflow]` (orchestrators.md §2).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetaflowConfig {
+    /// Deployment-configured tenant namespace (`metaflow://{namespace}`).
+    pub namespace: Option<String>,
+    /// Default compute backend (`"kubernetes"` or `"batch"`).
+    pub backend: Option<String>,
+    /// Python interpreter for `rsz metaflow …` delegation.
+    pub python: Option<PathBuf>,
+    /// Per-attempt decision budget, ms (500).
+    pub decide_budget_ms: Option<u32>,
+}
+
+/// `[airflow]` (orchestrators.md §3).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AirflowConfig {
+    /// Deployment-configured tenant (`airflow://{deployment}`).
+    pub deployment: Option<String>,
+    /// Python interpreter for `rsz airflow …` delegation.
+    pub python: Option<PathBuf>,
+    /// Per-pod decision budget, ms (500).
+    pub decide_budget_ms: Option<u32>,
+}
+
 /// `[serve]` (plugins.md §3).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -939,6 +1082,11 @@ impl Config {
             if p.path.as_os_str().is_empty() {
                 return bad(format!("plugins.{kind}.path is required"));
             }
+        }
+        if let Some(ref tag) = self.aws.tag
+            && !matches!(tag.as_str(), "off" | "auto")
+        {
+            return bad(format!("aws.tag must be \"off\" or \"auto\", got {tag:?}"));
         }
         Ok(())
     }
@@ -1209,6 +1357,68 @@ allowed_node_types = ["m5.xlarge", "m5.2xlarge"]
         assert_eq!(c.azureml.job_tier.as_deref(), Some("Spot"));
         assert_eq!(c.databricks.workspace.as_deref(), Some("adb-12345"));
         assert_eq!(c.databricks.cloud.as_deref(), Some("aws"));
+        let again = Config::from_toml_str(&c.to_toml()).unwrap();
+        assert_eq!(again, c);
+    }
+
+    #[test]
+    fn m5_m6_platform_section_keys() {
+        let c = Config::from_toml_str(
+            r#"
+[aws]
+regions = ["us-west-2", "us-east-1"]
+decide_budget_ms = 500
+allowed_instance_types = ["ml.m5.xlarge", "ml.g5.2xlarge"]
+tag = "auto"
+
+[aws.sagemaker]
+families = ["ml.m5", "ml.c5", "ml.r5"]
+
+[aws.audit]
+cloudtrail = true
+
+[modal]
+workspace = "acme"
+environment = "prod"
+max_variants = 4
+import_max_lag = "30m"
+allow_fallback_collapse = true
+
+[skypilot]
+workspace = "ml-workspace"
+user = "alice"
+decide_budget_ms = 1000
+enforce_backends = ["kubernetes", "slurm"]
+
+[dstack]
+server_url = "https://dstack.internal"
+project = "ml"
+user = "bob"
+decide_budget_ms = 1000
+
+[metaflow]
+namespace = "ml-prod"
+backend = "batch"
+decide_budget_ms = 500
+
+[airflow]
+deployment = "prod-eks"
+decide_budget_ms = 500
+"#,
+        )
+        .unwrap();
+        assert_eq!(c.aws.regions, vec!["us-west-2", "us-east-1"]);
+        assert_eq!(c.aws.sagemaker.families, vec!["ml.m5", "ml.c5", "ml.r5"]);
+        assert!(c.aws.audit.cloudtrail);
+        assert_eq!(c.aws.tag.as_deref(), Some("auto"));
+        assert_eq!(c.modal.workspace.as_deref(), Some("acme"));
+        assert_eq!(c.modal.import_max_lag, Some(Duration::from_secs(1800)));
+        assert!(c.modal.allow_fallback_collapse);
+        assert_eq!(c.skypilot.decide_budget_ms, Some(1000));
+        assert_eq!(c.skypilot.enforce_backends, vec!["kubernetes", "slurm"]);
+        assert_eq!(c.dstack.project.as_deref(), Some("ml"));
+        assert_eq!(c.metaflow.namespace.as_deref(), Some("ml-prod"));
+        assert_eq!(c.airflow.deployment.as_deref(), Some("prod-eks"));
         let again = Config::from_toml_str(&c.to_toml()).unwrap();
         assert_eq!(again, c);
     }

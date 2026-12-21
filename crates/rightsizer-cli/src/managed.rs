@@ -16,18 +16,28 @@ use rightsizer_core::{Mode, RunRecord};
 use rightsizer_engine::store::Role;
 use rightsizer_engine::{Config, ContextInput, DecideRequest, Policy, ReplayOptions};
 #[cfg(feature = "managed")]
-use rightsizer_managed::{AzureMlAdapter, AzureMlSettings, DatabricksAdapter, DatabricksSettings, VertexAdapter, VertexSettings};
+use rightsizer_managed::{
+    AwsBatchAdapter, AwsBatchSettings, AzureMlAdapter, AzureMlSettings, DatabricksAdapter, DatabricksSettings, DstackAdapter, DstackSettings, SageMakerAdapter,
+    SageMakerSettings, SkyPilotAdapter, SkyPilotSettings, VertexAdapter, VertexSettings,
+};
 #[cfg(feature = "managed")]
 use rightsizer_plugin::{Adapter, AdapterEnv, Native, Patch, PlatformModel};
 
 use crate::{Fail, Format, ReportFormat, Res};
 
-/// Managed platform canonical name.
+/// Managed / Python-integrated platform canonical name.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ManagedPlatform {
     Vertex,
     AzureMl,
     Databricks,
+    Aws,
+    AwsBatch,
+    Modal,
+    SkyPilot,
+    Dstack,
+    Metaflow,
+    Airflow,
 }
 
 impl ManagedPlatform {
@@ -37,8 +47,20 @@ impl ManagedPlatform {
             "vertex" | "vertexai" | "gcp" => Some(Self::Vertex),
             "azureml" | "azure" => Some(Self::AzureMl),
             "databricks" => Some(Self::Databricks),
+            "aws" | "sagemaker" | "aws-sagemaker" => Some(Self::Aws),
+            "aws-batch" | "batch" => Some(Self::AwsBatch),
+            "modal" => Some(Self::Modal),
+            "skypilot" | "sky" => Some(Self::SkyPilot),
+            "dstack" => Some(Self::Dstack),
+            "metaflow" => Some(Self::Metaflow),
+            "airflow" => Some(Self::Airflow),
             _ => None,
         }
+    }
+
+    /// Whether this platform has a pure-Rust document `Adapter` for `rsz recommend|explain|apply -p`.
+    pub fn has_rust_adapter(self) -> bool {
+        matches!(self, Self::Vertex | Self::AzureMl | Self::Databricks | Self::Aws | Self::AwsBatch | Self::SkyPilot | Self::Dstack)
     }
 
     /// Python submodule name under `rightsizer.<module>.cli`.
@@ -47,6 +69,20 @@ impl ManagedPlatform {
             Self::Vertex => "vertex",
             Self::AzureMl => "azureml",
             Self::Databricks => "databricks",
+            Self::Aws | Self::AwsBatch => "aws",
+            Self::Modal => "modal",
+            Self::SkyPilot => "skypilot",
+            Self::Dstack => "dstack",
+            Self::Metaflow => "metaflow",
+            Self::Airflow => "airflow",
+        }
+    }
+
+    /// Canonical platform label for JSON reports.
+    pub fn canonical_name(self) -> &'static str {
+        match self {
+            Self::AwsBatch => "aws-batch",
+            other => other.py_module(),
         }
     }
 
@@ -55,12 +91,18 @@ impl ManagedPlatform {
         self.py_module()
     }
 
-    /// WorkloadKey platform scheme (`gcp`, `azure`, `databricks`).
+    /// WorkloadKey platform scheme.
     pub fn key_platform(self) -> &'static str {
         match self {
             Self::Vertex => "gcp",
             Self::AzureMl => "azure",
             Self::Databricks => "databricks",
+            Self::Aws | Self::AwsBatch => "aws",
+            Self::Modal => "modal",
+            Self::SkyPilot => "sky",
+            Self::Dstack => "dstack",
+            Self::Metaflow => "metaflow",
+            Self::Airflow => "airflow",
         }
     }
 
@@ -70,6 +112,12 @@ impl ManagedPlatform {
             Self::Vertex => cfg.vertex.python.as_deref(),
             Self::AzureMl => cfg.azureml.python.as_deref(),
             Self::Databricks => cfg.databricks.python.as_deref(),
+            Self::Aws | Self::AwsBatch => cfg.aws.python.as_deref(),
+            Self::Modal => cfg.modal.python.as_deref(),
+            Self::SkyPilot => cfg.skypilot.python.as_deref(),
+            Self::Dstack => cfg.dstack.python.as_deref(),
+            Self::Metaflow => cfg.metaflow.python.as_deref(),
+            Self::Airflow => cfg.airflow.python.as_deref(),
         }
     }
 
@@ -85,11 +133,32 @@ impl ManagedPlatform {
             Self::Databricks => {
                 "Databricks (Single-node & GPU job clusters: A/R/E via Catalog + cluster policies; Multi-node Spark: advisories only; Serverless: skipped unless serverless GPU)"
             }
+            Self::Aws => {
+                "AWS SageMaker AI (Training/Processing/Transform/Pipelines: A/R/E via botocore hook + Catalog; CloudWatch 60s -> fast path: python -m rightsizer.run; caller ladder via rs.aws.sagemaker.run)"
+            }
+            Self::AwsBatch => {
+                "AWS Batch (EC2: Free+Packed; Fargate: Combos+Linear; EKS: 0.25 vCPU step; SubmitJob/SubmitServiceJob botocore hook; caller ladder via rsz aws batch submit --wait)"
+            }
+            Self::Modal => {
+                "Modal (Serverless Functions & Classes: rs.modal.sized proxy via with_options; UsageFloor pricing; coarse grid + max_variants cap; @rs.modal.measure in-container sampler)"
+            }
+            Self::SkyPilot => {
+                "SkyPilot (AdminPolicy: rightsizer.skypilot.Policy; Snap over cloud catalog; Kubernetes/Slurm/cloud outcome paths; client-side recommend-only)"
+            }
+            Self::Dstack => {
+                "dstack (ApplyPolicy server plugin via dstack.plugins entry point; range-min mutation clamped to user max; native working_set_bytes importer)"
+            }
+            Self::Metaflow => {
+                "Metaflow (@rightsize via metaflow-rightsizer extension; Kubernetes/Batch/Argo/Step Functions; snapshot-and-restore per attempt; in-task sampler)"
+            }
+            Self::Airflow => {
+                "Airflow (pod_mutation_hook for KPO/KubernetesExecutor; worker listener plugin sets AttemptContext for retry ladders; mapped task groups)"
+            }
         }
     }
 }
 
-/// Whether `rsz <name>` delegates to a managed ML Python CLI.
+/// Whether `rsz <name>` delegates to a managed / Python platform CLI.
 pub fn handles(args: &[String]) -> bool {
     args.first().and_then(|s| ManagedPlatform::parse(s)).is_some()
 }
@@ -142,19 +211,63 @@ fn command(cfg: &Config, p: ManagedPlatform, config_path: Option<&Path>, store: 
     Ok((cmd, py))
 }
 
-/// Delegate `rsz <vertex|azureml|databricks> ARGS…`.
+/// Delegate `rsz <platform> ARGS…`.
 pub fn platform(cfg: &Config, config_path: Option<&Path>, store: Option<&str>, args: Vec<String>) -> Res {
-    let p = args.first().and_then(|s| ManagedPlatform::parse(s)).ok_or_else(|| Fail::parse("unknown managed platform"))?;
+    let raw_cmd = args.first().map(String::as_str).unwrap_or("");
+    let p = ManagedPlatform::parse(raw_cmd).ok_or_else(|| Fail::parse("unknown managed platform"))?;
     let (mut cmd, py) = command(cfg, p, config_path, store)?;
-    cmd.args(&args[1..]);
+    let rest = &args[1..];
+    let has_service_flag = rest.iter().any(|a| a == "--service" || a.starts_with("--service="));
+    match raw_cmd {
+        "aws-batch" | "batch" => match rest.first().map(String::as_str) {
+            Some("submit") => {
+                cmd.arg("batch");
+                cmd.args(rest);
+            }
+            Some(sub @ ("catalog" | "import")) if !has_service_flag => {
+                cmd.arg(sub);
+                cmd.args(["--service", "batch"]);
+                cmd.args(&rest[1..]);
+            }
+            _ => {
+                cmd.args(rest);
+            }
+        },
+        "sagemaker" | "aws-sagemaker" => match rest.first().map(String::as_str) {
+            Some(sub @ ("catalog" | "import")) if !has_service_flag => {
+                cmd.arg(sub);
+                cmd.args(["--service", "sagemaker"]);
+                cmd.args(&rest[1..]);
+            }
+            _ => {
+                cmd.args(rest);
+            }
+        },
+        _ => {
+            cmd.args(rest);
+        }
+    }
     exec(cmd, &py, p)
 }
 
-/// Delegate `rsz history import <vertex|azureml|databricks> ARGS…` → `… cli import ARGS`.
-pub fn import(cfg: &Config, source: &str, args: Vec<String>) -> Res {
+/// Delegate `rsz history import <platform> ARGS…` → `… cli import ARGS`.
+pub fn import(cfg: &Config, config_path: Option<&Path>, source: &str, args: Vec<String>) -> Res {
     let p = ManagedPlatform::parse(source).ok_or_else(|| Fail::parse(format!("unknown managed platform {source:?}")))?;
-    let (mut cmd, py) = command(cfg, p, None, cfg.history.uri.as_deref())?;
-    cmd.arg("import").args(&args);
+    let (mut cmd, py) = command(cfg, p, config_path, cfg.history.uri.as_deref())?;
+    cmd.arg("import");
+    let has_service_flag = args.iter().any(|a| a == "--service" || a.starts_with("--service="));
+    if !has_service_flag {
+        match source {
+            "sagemaker" | "aws-sagemaker" => {
+                cmd.args(["--service", "sagemaker"]);
+            }
+            "aws-batch" | "batch" => {
+                cmd.args(["--service", "batch"]);
+            }
+            _ => {}
+        }
+    }
+    cmd.args(&args);
     exec(cmd, &py, p)
 }
 
@@ -182,25 +295,46 @@ pub fn adapter_env(cfg: &Config, p: ManagedPlatform) -> AdapterEnv {
         ManagedPlatform::Vertex => serde_json::to_value(&cfg.vertex),
         ManagedPlatform::AzureMl => serde_json::to_value(&cfg.azureml),
         ManagedPlatform::Databricks => serde_json::to_value(&cfg.databricks),
+        ManagedPlatform::Aws | ManagedPlatform::AwsBatch => serde_json::to_value(&cfg.aws),
+        ManagedPlatform::Modal => serde_json::to_value(&cfg.modal),
+        ManagedPlatform::SkyPilot => serde_json::to_value(&cfg.skypilot),
+        ManagedPlatform::Dstack => serde_json::to_value(&cfg.dstack),
+        ManagedPlatform::Metaflow => serde_json::to_value(&cfg.metaflow),
+        ManagedPlatform::Airflow => serde_json::to_value(&cfg.airflow),
     };
     let settings = val.ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
     let cluster = match p {
         ManagedPlatform::Vertex => cfg.vertex.project.clone(),
         ManagedPlatform::AzureMl => cfg.azureml.workspace.clone(),
         ManagedPlatform::Databricks => cfg.databricks.workspace.clone(),
+        ManagedPlatform::Aws | ManagedPlatform::AwsBatch => cfg.aws.account.clone(),
+        ManagedPlatform::Modal => cfg.modal.workspace.clone(),
+        ManagedPlatform::SkyPilot => cfg.skypilot.workspace.clone(),
+        ManagedPlatform::Dstack => cfg.dstack.project.clone(),
+        ManagedPlatform::Metaflow => cfg.metaflow.namespace.clone(),
+        ManagedPlatform::Airflow => cfg.airflow.deployment.clone(),
     };
     let principal = match p {
         ManagedPlatform::Vertex => cfg.vertex.principal.clone(),
         ManagedPlatform::AzureMl => cfg.azureml.principal.clone(),
         ManagedPlatform::Databricks => cfg.databricks.run_as.clone(),
+        ManagedPlatform::Aws | ManagedPlatform::AwsBatch => cfg.aws.role.clone(),
+        ManagedPlatform::Modal => cfg.modal.environment.clone(),
+        ManagedPlatform::SkyPilot => cfg.skypilot.user.clone(),
+        ManagedPlatform::Dstack => cfg.dstack.user.clone(),
+        ManagedPlatform::Metaflow => None,
+        ManagedPlatform::Airflow => None,
     };
     AdapterEnv { cluster, principal, settings, ..Default::default() }
 }
 
-/// Pure-Rust `rsz apply -p <vertex|azureml|databricks> FILE [-f OUT] [--diff] [--reconcile]`.
+/// Pure-Rust `rsz apply -p <platform> FILE [-f OUT] [--diff] [--reconcile]`.
 #[cfg(feature = "managed")]
 pub async fn apply(cfg: &Config, platform_name: &str, file: &str, out_path: Option<PathBuf>, diff: bool, reconcile: bool, out: Format) -> Res {
     let p = ManagedPlatform::parse(platform_name).ok_or_else(|| Fail::parse(format!("apply -p {platform_name:?}: unsupported platform")))?;
+    if !p.has_rust_adapter() {
+        return Err(Fail::parse(format!("apply -p {platform_name:?} is not a manifest-rewrite platform; use `rsz {}` or the Python SDK", p.py_module())));
+    }
     let bytes = crate::read_input(file)?;
     let text = String::from_utf8(bytes.clone()).map_err(|e| Fail::parse(e.to_string()))?;
     let media_type = if file.ends_with(".json") { "application/json" } else { "application/yaml" }.into();
@@ -223,6 +357,23 @@ pub async fn apply(cfg: &Config, platform_name: &str, file: &str, out_path: Opti
             let a = DatabricksAdapter::new(DatabricksSettings::from_env(&env));
             apply_with_adapter(&a, |u| a.state_for_unit(u, &env), &native, &env, &eng, policy, reconcile).await?
         }
+        ManagedPlatform::Aws => {
+            let a = SageMakerAdapter::new(SageMakerSettings::from_env(&env));
+            apply_with_adapter(&a, |u| a.state_for_unit(u, &env), &native, &env, &eng, policy, reconcile).await?
+        }
+        ManagedPlatform::AwsBatch => {
+            let a = AwsBatchAdapter::new(AwsBatchSettings::from_env(&env));
+            apply_with_adapter(&a, |u| a.state_for_unit(u, &env), &native, &env, &eng, policy, reconcile).await?
+        }
+        ManagedPlatform::SkyPilot => {
+            let a = SkyPilotAdapter::new(SkyPilotSettings::from_env(&env));
+            apply_with_adapter(&a, |u| a.state_for_unit(u, &env), &native, &env, &eng, policy, reconcile).await?
+        }
+        ManagedPlatform::Dstack => {
+            let a = DstackAdapter::new(DstackSettings::from_env(&env));
+            apply_with_adapter(&a, |u| a.state_for_unit(u, &env), &native, &env, &eng, policy, reconcile).await?
+        }
+        ManagedPlatform::Modal | ManagedPlatform::Metaflow | ManagedPlatform::Airflow => unreachable!(),
     };
     eng.flush().await;
 
@@ -233,7 +384,7 @@ pub async fn apply(cfg: &Config, platform_name: &str, file: &str, out_path: Opti
 
     if out == Format::Json && !diff && out_path.is_none() {
         let payload = serde_json::json!({
-            "platform": p.py_module(),
+            "platform": p.canonical_name(),
             "reconcile": reconcile,
             "changed": new_text != text,
             "units": summary,
@@ -276,13 +427,13 @@ where
         return Ok((Patch::None, vec![]));
     }
 
-    let mut applied_pairs = Vec::new();
-    let mut summary = Vec::new();
-    for u in &ex.units {
+    // Group units by `u.group` and decide each group via `decide_group`, matching `adapters.rs` + `main.rs`.
+    let mut groups: std::collections::BTreeMap<String, Vec<(usize, DecideRequest)>> = std::collections::BTreeMap::new();
+    for (idx, u) in ex.units.iter().enumerate() {
         let key = u.workload_key(adapter.kind(), &ex.tenant).map_err(Fail::parse)?;
         let req = DecideRequest {
             context: ContextInput::Seed {
-                key: key.clone(),
+                key,
                 unit: u.id.clone(),
                 group: u.group.clone(),
                 seed: u.seed.clone(),
@@ -295,7 +446,23 @@ where
             budget_ms: None,
             dry_run: false,
         };
-        let d = eng.decide(req).await;
+        let gkey = u.group.as_ref().map(|g| format!("g:{}", g.0)).unwrap_or_else(|| format!("u:{idx}"));
+        groups.entry(gkey).or_default().push((idx, req));
+    }
+
+    let mut decisions_by_idx: Vec<Option<rightsizer_core::Decision>> = vec![None; ex.units.len()];
+    for (_, group_items) in groups {
+        let (indices, reqs): (Vec<usize>, Vec<DecideRequest>) = group_items.into_iter().unzip();
+        let ds = if reqs.len() > 1 { eng.decide_group(reqs).await } else { vec![eng.decide(reqs.into_iter().next().expect("non-empty group")).await] };
+        for (idx, d) in indices.into_iter().zip(ds) {
+            decisions_by_idx[idx] = Some(d);
+        }
+    }
+
+    let mut applied_pairs = Vec::new();
+    let mut summary = Vec::new();
+    for (u, d_opt) in ex.units.iter().zip(decisions_by_idx) {
+        let d = d_opt.expect("every unit decided");
         let reduced = rightsizer_managed::is_reduction(&u.prior.spec.requests, &d.applied.requests);
         let apply_change = d.mode == Mode::Enforce && (reconcile || !reduced);
         let status = if apply_change && d.applied != u.prior.spec {
@@ -356,19 +523,33 @@ pub async fn audit(cfg: &Config, platform_name: &str, since: &str, format: Optio
     let key_platform = managed.map(ManagedPlatform::key_platform).unwrap_or(platform_name);
     let eng = crate::engine(cfg, Role::Client).await?;
 
+    let matches_key = |k: &rightsizer_core::WorkloadKey| -> bool {
+        if platform_name == "all" {
+            return true;
+        }
+        if k.platform != key_platform {
+            return false;
+        }
+        match platform_name {
+            "sagemaker" | "aws-sagemaker" => !k.suffix.starts_with("batch/"),
+            "aws-batch" | "batch" => k.suffix.starts_with("batch/"),
+            _ => true,
+        }
+    };
+
     let mut records: Vec<RunRecord> = Vec::new();
     if let Some(path) = from_jsonl {
         let text = String::from_utf8(crate::read_input(&path)?).map_err(|e| Fail::parse(e.to_string()))?;
         for (i, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
             let r: RunRecord = serde_json::from_str(line).map_err(|e| Fail::parse(format!("{path}:{}: {e}", i + 1)))?;
-            if r.key.platform == key_platform || platform_name == "all" {
+            if matches_key(&r.key) {
                 records.push(r);
             }
         }
     } else {
         let keys = eng.keys().await.map_err(Fail::other)?;
         for k in keys {
-            if k.platform == key_platform || platform_name == "all" {
+            if matches_key(&k) {
                 records.extend(eng.store().runs(&k, 100_000).await.map_err(Fail::other)?);
             }
         }
@@ -423,6 +604,15 @@ mod tests {
         assert!(handles(&["azureml".into(), "catalog".into()]));
         assert!(handles(&["azure".into()]));
         assert!(handles(&["databricks".into(), "bundle".into()]));
+        assert!(handles(&["aws".into(), "import".into()]));
+        assert!(handles(&["sagemaker".into()]));
+        assert!(handles(&["aws-batch".into()]));
+        assert!(handles(&["modal".into(), "import".into()]));
+        assert!(handles(&["skypilot".into()]));
+        assert!(handles(&["sky".into()]));
+        assert!(handles(&["dstack".into()]));
+        assert!(handles(&["metaflow".into(), "reconcile".into()]));
+        assert!(handles(&["airflow".into(), "check".into()]));
         assert!(!handles(&["flyte".into()]));
         assert!(!handles(&["k8s".into()]));
     }
@@ -433,7 +623,13 @@ mod tests {
         let fake = PathBuf::from("/nonexistent/python-for-rsz-managed-test");
         cfg.vertex.python = Some(fake.clone());
         cfg.azureml.python = Some(fake.clone());
-        cfg.databricks.python = Some(fake);
+        cfg.databricks.python = Some(fake.clone());
+        cfg.aws.python = Some(fake.clone());
+        cfg.modal.python = Some(fake.clone());
+        cfg.skypilot.python = Some(fake.clone());
+        cfg.dstack.python = Some(fake.clone());
+        cfg.metaflow.python = Some(fake.clone());
+        cfg.airflow.python = Some(fake);
 
         let e1 = platform(&cfg, None, None, vec!["vertex".into(), "import".into()]).unwrap_err();
         assert_eq!(e1.code, 2);
@@ -443,8 +639,21 @@ mod tests {
         assert_eq!(e2.code, 2);
         assert!(e2.msg.contains("rightsizer[azureml]"), "{}", e2.msg);
 
-        let e3 = import(&cfg, "databricks", vec!["--since".into(), "7d".into()]).unwrap_err();
+        let e3 = import(&cfg, None, "databricks", vec!["--since".into(), "7d".into()]).unwrap_err();
         assert_eq!(e3.code, 2);
         assert!(e3.msg.contains("rightsizer[databricks]"), "{}", e3.msg);
+
+        for (p, extra) in [
+            ("aws", "rightsizer[aws]"),
+            ("modal", "rightsizer[modal]"),
+            ("skypilot", "rightsizer[skypilot]"),
+            ("dstack", "rightsizer[dstack]"),
+            ("metaflow", "rightsizer[metaflow]"),
+            ("airflow", "rightsizer[airflow]"),
+        ] {
+            let e = platform(&cfg, None, None, vec![p.into(), "status".into()]).unwrap_err();
+            assert_eq!(e.code, 2);
+            assert!(e.msg.contains(extra), "platform {p}: {}", e.msg);
+        }
     }
 }

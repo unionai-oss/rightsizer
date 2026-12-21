@@ -24,9 +24,15 @@ _PLATFORMS = {
     "vertex": "rightsizer[vertex]",
     "azureml": "rightsizer[azureml]",
     "databricks": "rightsizer[databricks]",
+    "aws": "rightsizer[aws]",
+    "modal": "rightsizer[modal]",
+    "skypilot": "rightsizer[skypilot]",
+    "dstack": "rightsizer[dstack]",
+    "metaflow": "rightsizer[metaflow]",
+    "airflow": "rightsizer[airflow]",
 }
 
-USAGE = "usage: rightsizer {serve,models,flyte,ray,vertex,azureml,databricks,version} ..."
+USAGE = "usage: rightsizer {serve,models,flyte,ray,vertex,azureml,databricks,aws,modal,skypilot,dstack,metaflow,airflow,version} ..."
 
 
 def _platform(name: str, argv: List[str]) -> int:

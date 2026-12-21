@@ -1,28 +1,40 @@
-//! Managed ML platform adapters for `rightsizer` (managed-ml.md):
+//! Managed ML and launcher platform adapters for `rightsizer`:
 //!
 //! - `vertex`: Google Vertex AI (CustomJobs, KFP v2 pipelines, Batch Prediction)
 //! - `azureml`: Azure Machine Learning (Command, Pipeline, Parallel, Kubernetes compute, Serverless)
 //! - `databricks`: Databricks (single-node and GPU job clusters, bundle YAML, Jobs API JSON, cluster policies)
+//! - `sagemaker`: AWS SageMaker AI (Training, Processing, Transform, Pipelines, SubmitServiceJob)
+//! - `aws_batch`: AWS Batch (EC2, Fargate Combos, EKS, array, multi-node)
+//! - `skypilot`: SkyPilot task YAML (`RequestModel::Snap`)
+//! - `dstack`: dstack run configuration YAML (`RequestModel::Snap`, range rewriting)
 //! - `catalog`: built-in machine-type catalogs and filtering rules
 //!
-//! All three adapters are pure Rust with zero cloud-SDK dependencies; live cloud
-//! API wrappers, importers and catalog refreshers live in the Python
-//! `rightsizer.{vertex,azureml,databricks}` packages.
+//! All adapters are pure Rust with zero cloud-SDK dependencies; live cloud API
+//! wrappers, hooks, importers and catalog refreshers live in the Python
+//! `rightsizer.{vertex,azureml,databricks,aws,modal,skypilot,dstack,metaflow,airflow}` packages.
 
 #![forbid(unsafe_code)]
 
+pub mod aws_batch;
 pub mod azureml;
 pub mod catalog;
 pub mod databricks;
+pub mod dstack;
 pub mod edit;
+pub mod sagemaker;
+pub mod skypilot;
 pub mod vertex;
 
+pub use aws_batch::{AwsBatchAdapter, AwsBatchSettings};
 pub use azureml::{AzureMlAdapter, AzureMlSettings};
 pub use databricks::{ClusterPolicy, DatabricksAdapter, DatabricksSettings, PolicyRule};
+pub use dstack::{DstackAdapter, DstackSettings};
+pub use sagemaker::{SageMakerAdapter, SageMakerSettings};
+pub use skypilot::{SkyPilotAdapter, SkyPilotSettings};
 pub use vertex::{VertexAdapter, VertexSettings};
 
-/// Whether a decision represents a memory or CPU reduction relative to the unit's prior.
-/// Deploy-time surfaces (`rsz apply` on KFP IR / Azure ML YAML / Databricks bundles)
+/// Whether a decision represents a memory, CPU, or GPU reduction relative to the unit's prior.
+/// Deploy-time surfaces (`rsz apply` on KFP IR / Azure ML YAML / Databricks bundles / SageMaker / Batch / launchers)
 /// apply increases only unless `--reconcile` is enabled (managed-ml.md §1.2, §4).
 pub fn is_reduction(prior: &rightsizer_core::Requests, applied: &rightsizer_core::Requests) -> bool {
     let mem_down = match (prior.memory, applied.memory) {
@@ -33,7 +45,18 @@ pub fn is_reduction(prior: &rightsizer_core::Requests, applied: &rightsizer_core
         (Some(p), Some(a)) => a < p,
         _ => false,
     };
-    mem_down || cpu_down
+    let gpu_down = match (prior.gpu, applied.gpu) {
+        (Some(p), None) => p.count > 0,
+        (Some(p), Some(a)) => {
+            a.count < p.count
+                || match (p.accel.usable_memory(), a.accel.usable_memory()) {
+                    (Some(pm), Some(am)) => am < pm,
+                    _ => false,
+                }
+        }
+        _ => false,
+    };
+    mem_down || cpu_down || gpu_down
 }
 
 #[cfg(test)]
@@ -311,5 +334,293 @@ resources:
         let serverless = r#"{"name": "sl-job", "tasks": [{"task_key": "t1", "notebook_task": {"notebook_path": "/a"}}]}"#;
         let ex2 = adapter.extract(&Native::Document { media_type: "application/json".into(), bytes: serverless.as_bytes().to_vec() }, &env).await.unwrap();
         assert!(matches!(ex2.skip, Some(SkipReason::Unsupported { .. })));
+    }
+
+    #[tokio::test]
+    async fn sagemaker_training_warm_pool_gpu_count_and_pipelines() {
+        let json = r#"{
+          "TrainingJobName": "llama_ft-2026-11-18-10-20-30-123",
+          "ResourceConfig": { "InstanceType": "ml.g5.4xlarge", "InstanceCount": 1, "VolumeSizeInGB": 100 },
+          "StoppingCondition": { "MaxRuntimeInSeconds": 3600 }
+        }"#;
+        let native = Native::Document { media_type: "application/json".into(), bytes: json.as_bytes().to_vec() };
+        let env = AdapterEnv {
+            settings: serde_json::json!({
+                "account": "123456789012",
+                "role": "ml-trainer",
+                "allowed_instance_types": ["ml.g5.xlarge", "ml.g5.2xlarge", "ml.g5.4xlarge", "ml.g5.12xlarge"]
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+            ..Default::default()
+        };
+        let adapter = SageMakerAdapter::new(SageMakerSettings::from_env(&env));
+        let ex = adapter.extract(&native, &env).await.unwrap();
+        assert_eq!(ex.tenant.as_str(), "123456789012/ml-trainer");
+        assert_eq!(ex.units.len(), 1);
+        let u = &ex.units[0];
+        assert_eq!(u.key_suffix, "training/llama-ft");
+        assert_eq!(adapter.reference(u).walltime_s, Some(3600));
+        // Same-GPU-count constraint: ml.g5.4xlarge has 1 GPU, so ml.g5.12xlarge (4 GPUs) is filtered out.
+        let st = adapter.state_for_unit(u, &env);
+        if let rightsizer_core::RequestModel::Catalog { shapes } = st.request_model {
+            assert!(shapes.iter().all(|s| s.gpu.map(|g| g.count) == Some(1)));
+            assert!(!shapes.iter().any(|s| s.name == "ml.g5.12xlarge"));
+        } else {
+            panic!("expected Catalog");
+        }
+
+        // Warm pool holds instance type (aws.md §3.2).
+        let warm = r#"{"TrainingJobName": "wp", "ResourceConfig": {"InstanceType": "ml.m5.4xlarge", "InstanceCount": 1, "KeepAlivePeriodInSeconds": 600}}"#;
+        let ex_wp = adapter.extract(&Native::Document { media_type: "application/json".into(), bytes: warm.as_bytes().to_vec() }, &env).await.unwrap();
+        assert!(!ex_wp.units[0].constraints.held.is_empty());
+
+        // Transform with InstanceCount > 1 is data-parallel (not held).
+        let xform = r#"{"TransformJobName": "batch-infer", "TransformResources": {"InstanceType": "ml.m5.2xlarge", "InstanceCount": 4}}"#;
+        let ex_tx = adapter.extract(&Native::Document { media_type: "application/json".into(), bytes: xform.as_bytes().to_vec() }, &env).await.unwrap();
+        assert!(!ex_tx.units[0].distributed);
+        assert!(ex_tx.units[0].constraints.held.is_empty());
+
+        // Disallowed instance type rejected by validate.
+        let bad = Patch::Options { options: serde_json::json!({"ResourceConfig": "ml.p5.48xlarge"}).as_object().unwrap().clone() };
+        let rej = adapter.validate(&native, &bad, &env).await.unwrap_err();
+        assert_eq!(rej.reason, "instance_type_not_allowed");
+    }
+
+    #[tokio::test]
+    async fn aws_batch_fargate_combos_and_linux_shm_floor() {
+        let fargate_json = r#"{
+          "jobName": "etl-fargate",
+          "jobDefinition": "etl-def:1",
+          "platformCapabilities": ["FARGATE"],
+          "containerOverrides": {
+            "resourceRequirements": [
+              {"type": "VCPU", "value": "2"},
+              {"type": "MEMORY", "value": "8192"}
+            ]
+          },
+          "retryStrategy": {
+            "attempts": 3,
+            "evaluateOnExit": [{"onReason": "OutOfMemoryError*", "action": "EXIT"}]
+          }
+        }"#;
+        let native = Native::Document { media_type: "application/json".into(), bytes: fargate_json.as_bytes().to_vec() };
+        let adapter = AwsBatchAdapter::new(AwsBatchSettings::default());
+        let env = AdapterEnv::default();
+        let ex = adapter.extract(&native, &env).await.unwrap();
+        assert_eq!(ex.units.len(), 1);
+        // evaluateOnExit sends OutOfMemoryError* to EXIT -> same_size retries = 0.
+        assert_eq!(adapter.reference(&ex.units[0]).retry.same_size, 0);
+        let st = adapter.state_for_unit(&ex.units[0], &env);
+        assert!(matches!(st.request_model, rightsizer_core::RequestModel::Combos { .. }));
+
+        // Illegal Fargate combo rejected by validate.
+        let bad = Patch::Options {
+            options: serde_json::json!({"containerOverrides": [{"type": "VCPU", "value": "0.25"}, {"type": "MEMORY", "value": "8192"}]})
+                .as_object()
+                .unwrap()
+                .clone(),
+        };
+        let rej = adapter.validate(&native, &bad, &env).await.unwrap_err();
+        assert_eq!(rej.reason, "fargate_illegal_combo");
+
+        // linuxParameters.sharedMemorySize sets a floor.
+        let shm_json = r#"{
+          "jobName": "shm-job",
+          "containerProperties": {
+            "resourceRequirements": [{"type": "VCPU", "value": "4"}, {"type": "MEMORY", "value": "16384"}],
+            "linuxParameters": {"sharedMemorySize": 4096}
+          }
+        }"#;
+        let ex_shm = adapter.extract(&Native::Document { media_type: "application/json".into(), bytes: shm_json.as_bytes().to_vec() }, &env).await.unwrap();
+        assert!(ex_shm.units[0].constraints.floor.memory.unwrap().0 > 4096 * (1 << 20));
+    }
+
+    #[tokio::test]
+    async fn skypilot_and_dstack_extract_and_render() {
+        let sky_yaml = "name: train-llm\nresources:\n  cpus: 8+\n  memory: 32+\nrun: python train.py\n";
+        let sky_native = Native::Document { media_type: "application/yaml".into(), bytes: sky_yaml.as_bytes().to_vec() };
+        let sky_env = AdapterEnv { settings: serde_json::json!({"workspace": "ml", "user": "alice"}).as_object().unwrap().clone(), ..Default::default() };
+        let sky = SkyPilotAdapter::new(SkyPilotSettings::from_env(&sky_env));
+        let ex = sky.extract(&sky_native, &sky_env).await.unwrap();
+        assert_eq!(ex.tenant.as_str(), "ml/alice");
+        assert_eq!(ex.units[0].key_suffix, "train-llm");
+        // Render preserves the `N+` form.
+        let new_spec = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(rightsizer_core::MilliCpu(4000)), memory: Some(Bytes::gib(16)), ..Default::default() },
+            limits: Default::default(),
+        };
+        let patch = sky.render(&sky_native, &[(ex.units[0].id.clone(), new_spec)]).await.unwrap();
+        if let Patch::TextEdits { edits } = patch {
+            let out = apply_text_edits(sky_yaml, &edits).unwrap();
+            assert!(out.contains("cpus: 4+"), "{out}");
+            assert!(out.contains("memory: 16+"), "{out}");
+        } else {
+            panic!("expected TextEdits");
+        }
+
+        // dstack range preserves user max and clamps to max.
+        let ds_yaml = "type: task\nname: embed\nresources:\n  cpu: 4..16\n  memory: 16GB..64GB\ncommands:\n  - python embed.py\n";
+        let ds_native = Native::Document { media_type: "application/yaml".into(), bytes: ds_yaml.as_bytes().to_vec() };
+        let ds_env = AdapterEnv { settings: serde_json::json!({"project": "core", "user": "bob"}).as_object().unwrap().clone(), ..Default::default() };
+        let ds = DstackAdapter::new(DstackSettings::from_env(&ds_env));
+        let ex_ds = ds.extract(&ds_native, &ds_env).await.unwrap();
+        assert_eq!(ex_ds.tenant.as_str(), "core/bob");
+        assert_eq!(ex_ds.units[0].constraints.ceiling.memory, Some(Bytes::gib(64)));
+        let oversized = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(rightsizer_core::MilliCpu(32000)), memory: Some(Bytes::gib(128)), ..Default::default() },
+            limits: Default::default(),
+        };
+        let patch_ds = ds.render(&ds_native, &[(ex_ds.units[0].id.clone(), oversized)]).await.unwrap();
+        if let Patch::TextEdits { edits } = patch_ds {
+            let out = apply_text_edits(ds_yaml, &edits).unwrap();
+            assert!(out.contains("cpu: 16..16"), "{out}");
+            assert!(out.contains("memory: 64GB..64GB"), "{out}");
+        } else {
+            panic!("expected TextEdits");
+        }
+    }
+
+    #[tokio::test]
+    async fn review_regressions_rust_adapters() {
+        // 1. dstack MB/TB and mixed-unit ranges convert accurately without 1024x corruption.
+        let mb_yaml = "type: task\nname: mb-task\nresources:\n  memory: 8192MB..32768MB\ncommands:\n  - python run.py\n";
+        let mb_native = Native::Document { media_type: "application/yaml".into(), bytes: mb_yaml.as_bytes().to_vec() };
+        let ds = DstackAdapter::new(DstackSettings::default());
+        let ex_mb = ds.extract(&mb_native, &AdapterEnv::default()).await.unwrap();
+        assert_eq!(ex_mb.units[0].prior.spec.requests.memory, Some(Bytes::gib(8)));
+        assert_eq!(ex_mb.units[0].constraints.ceiling.memory, Some(Bytes::gib(32)));
+        let spec_16g = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { memory: Some(Bytes::gib(16)), ..Default::default() },
+            limits: Default::default(),
+        };
+        let p_mb = ds.render(&mb_native, &[(ex_mb.units[0].id.clone(), spec_16g)]).await.unwrap();
+        if let Patch::TextEdits { edits } = p_mb {
+            let out = apply_text_edits(mb_yaml, &edits).unwrap();
+            assert!(out.contains("memory: 16384MB..32768MB"), "{out}");
+        } else {
+            panic!("expected TextEdits for MB range");
+        }
+
+        let mixed_yaml = "type: task\nname: mixed\nresources:\n  memory: 512MB..16GB\n  gpu: A100:1\ncommands:\n  - python run.py\n";
+        let mixed_native = Native::Document { media_type: "application/yaml".into(), bytes: mixed_yaml.as_bytes().to_vec() };
+        let ex_mix = ds.extract(&mixed_native, &AdapterEnv::default()).await.unwrap();
+        assert_eq!(ex_mix.units[0].constraints.ceiling.memory, Some(Bytes::gib(16)));
+        assert_eq!(ex_mix.units[0].prior.spec.requests.gpu.map(|g| g.count), Some(1));
+
+        // 2. SageMaker non-ASCII > 24-byte job name does not panic.
+        let non_ascii = "トレーニングジョブ名前テスト用文字列";
+        let _ = sagemaker::strip_sdk_job_suffix(non_ascii);
+
+        // 3. SageMaker SubmitServiceJob renders escaped JSON and multi-step Pipeline edits Step 2 only.
+        let svc_json =
+            r#"{"serviceRequestPayload":"{\"TrainingJobName\":\"svc-job\",\"ResourceConfig\":{\"InstanceType\":\"ml.m5.4xlarge\",\"InstanceCount\":1}}"}"#;
+        let svc_native = Native::Document { media_type: "application/json".into(), bytes: svc_json.as_bytes().to_vec() };
+        let sm = SageMakerAdapter::new(SageMakerSettings::default());
+        let ex_svc = sm.extract(&svc_native, &AdapterEnv::default()).await.unwrap();
+        assert_eq!(ex_svc.units.len(), 1);
+        let sm_cat = catalog::sagemaker_catalog();
+        let m5_2xl = catalog::find_shape(&sm_cat, "ml.m5.2xlarge").unwrap();
+        let spec_2xl = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(m5_2xl.cpu), memory: Some(m5_2xl.usable()), ..Default::default() },
+            limits: Default::default(),
+        };
+        let p_svc = sm.render(&svc_native, &[(ex_svc.units[0].id.clone(), spec_2xl.clone())]).await.unwrap();
+        if let Patch::TextEdits { edits } = p_svc {
+            let out = apply_text_edits(svc_json, &edits).unwrap();
+            assert!(out.contains("ml.m5.2xlarge"), "{out}");
+        } else {
+            panic!("expected TextEdits for SubmitServiceJob");
+        }
+
+        let pipe_json = r#"{"PipelineName":"p","PipelineDefinition":{"Steps":[{"Name":"Step1","Type":"Training","Arguments":{"ResourceConfig":{"InstanceType":"ml.m5.4xlarge"}}},{"Name":"Step2","Type":"Training","Arguments":{"ResourceConfig":{"InstanceType":"ml.m5.4xlarge"}}}]}}"#;
+        let pipe_native = Native::Document { media_type: "application/json".into(), bytes: pipe_json.as_bytes().to_vec() };
+        let ex_pipe = sm.extract(&pipe_native, &AdapterEnv::default()).await.unwrap();
+        assert_eq!(ex_pipe.units.len(), 2);
+        let p_pipe = sm.render(&pipe_native, &[(ex_pipe.units[1].id.clone(), spec_2xl)]).await.unwrap();
+        if let Patch::TextEdits { edits } = p_pipe {
+            let out = apply_text_edits(pipe_json, &edits).unwrap();
+            assert!(out.contains(r#""Step1","Type":"Training","Arguments":{"ResourceConfig":{"InstanceType":"ml.m5.4xlarge"}}"#), "{out}");
+            assert!(out.contains(r#""Step2","Type":"Training","Arguments":{"ResourceConfig":{"InstanceType":"ml.m5.2xlarge"}}"#), "{out}");
+        } else {
+            panic!("expected TextEdits for Pipeline Step2");
+        }
+
+        // 4. Empty allowed_instance_types = [] does not block all resizes.
+        let empty_allow_env = AdapterEnv { settings: serde_json::json!({"allowed_instance_types": []}).as_object().unwrap().clone(), ..Default::default() };
+        let st = sm.state_for_unit(&ex_svc.units[0], &empty_allow_env);
+        if let rightsizer_core::RequestModel::Catalog { shapes } = st.request_model {
+            assert!(shapes.len() > 1, "empty allow-list should not filter out all shapes");
+        }
+
+        // 5. AWS Batch Fargate edits BOTH VCPU and MEMORY and rejects illegal TextEdits in validate.
+        let fg_json = r#"{"jobName":"fg","platformCapabilities":["FARGATE"],"containerOverrides":{"environment":[{"name":"PORT","value":"16384"}],"resourceRequirements":[{"type":"VCPU","value":"4"},{"type":"MEMORY","value":"16384"}]}}"#;
+        let fg_native = Native::Document { media_type: "application/json".into(), bytes: fg_json.as_bytes().to_vec() };
+        let batch = AwsBatchAdapter::new(AwsBatchSettings::default());
+        let ex_fg = batch.extract(&fg_native, &AdapterEnv::default()).await.unwrap();
+        let legal_fg = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(rightsizer_core::MilliCpu(1000)), memory: Some(Bytes::gib(2)), ..Default::default() },
+            limits: Default::default(),
+        };
+        let p_fg = batch.render(&fg_native, &[(ex_fg.units[0].id.clone(), legal_fg)]).await.unwrap();
+        batch.validate(&fg_native, &p_fg, &AdapterEnv::default()).await.unwrap();
+        if let Patch::TextEdits { edits } = p_fg {
+            let out = apply_text_edits(fg_json, &edits).unwrap();
+            assert!(out.contains(r#""name":"PORT","value":"16384""#), "env var must not be corrupted: {out}");
+            assert!(out.contains(r#""type":"VCPU","value":"1""#), "{out}");
+            assert!(out.contains(r#""type":"MEMORY","value":"2048""#), "{out}");
+        } else {
+            panic!("expected TextEdits for Fargate");
+        }
+
+        // 6. AWS Batch GPU job preserves GPU in Prior; EKS container extracts & validates.
+        let gpu_batch = r#"{"jobName":"g","containerProperties":{"resourceRequirements":[{"type":"VCPU","value":"4"},{"type":"MEMORY","value":"16384"},{"type":"GPU","value":"1"}]}}"#;
+        let ex_bg = batch
+            .extract(&Native::Document { media_type: "application/json".into(), bytes: gpu_batch.as_bytes().to_vec() }, &AdapterEnv::default())
+            .await
+            .unwrap();
+        assert_eq!(ex_bg.units[0].prior.spec.requests.gpu.map(|g| g.count), Some(1));
+
+        let eks_batch = r#"{"jobName":"eks-j","eksPropertiesOverride":{"podProperties":{"containers":[{"name":"main","resources":{"requests":{"cpu":"1","memory":"4Gi"},"limits":{"cpu":"2","memory":"4Gi"}}}]}}}"#;
+        let ex_eks = batch
+            .extract(&Native::Document { media_type: "application/json".into(), bytes: eks_batch.as_bytes().to_vec() }, &AdapterEnv::default())
+            .await
+            .unwrap();
+        assert_eq!(ex_eks.units.len(), 1);
+        assert_eq!(ex_eks.units[0].prior.spec.requests.memory, Some(Bytes::gib(4)));
+
+        // 7. is_reduction detects GPU VRAM reductions even when host CPU/RAM are equal.
+        let p_a100_80 = rightsizer_core::Requests {
+            cpu: Some(rightsizer_core::MilliCpu(96000)),
+            memory: Some(Bytes::gib(1000)),
+            gpu: Some(rightsizer_core::GpuShape { accel: rightsizer_core::AcceleratorId::A100_80G, count: 8 }),
+            ..Default::default()
+        };
+        let a_a100_40 = rightsizer_core::Requests {
+            cpu: Some(rightsizer_core::MilliCpu(96000)),
+            memory: Some(Bytes::gib(1000)),
+            gpu: Some(rightsizer_core::GpuShape { accel: rightsizer_core::AcceleratorId::A100_40G, count: 8 }),
+            ..Default::default()
+        };
+        assert!(is_reduction(&p_a100_80, &a_a100_40));
+
+        // 8. SkyPilot fractional CPU (`2.5`), accelerators, and `enforce_backends` outcome-path guard.
+        let sky_gpu = "name: gpu-job\nresources:\n  cloud: aws\n  cpus: 2.5\n  memory: 16+\n  accelerators: L4:1\nrun: python train.py\n";
+        let sky_native = Native::Document { media_type: "application/yaml".into(), bytes: sky_gpu.as_bytes().to_vec() };
+        let sky = SkyPilotAdapter::new(SkyPilotSettings::default());
+        let ex_sky = sky.extract(&sky_native, &AdapterEnv::default()).await.unwrap();
+        assert_eq!(ex_sky.units[0].prior.spec.requests.gpu, Some(rightsizer_core::GpuShape { accel: rightsizer_core::AcceleratorId::L4_24G, count: 1 }));
+        assert!(
+            ex_sky.units[0].constraints.held.iter().any(|h| h.reason == rightsizer_core::HoldReason::Unclassifiable),
+            "raw cloud VM backend must hold incompressible reductions as Unclassifiable"
+        );
+        let k8s_sky = "name: k8s-job\nresources:\n  cloud: kubernetes\n  cpus: 4\n  memory: 16\nrun: python train.py\n";
+        let ex_k8s_sky =
+            sky.extract(&Native::Document { media_type: "application/yaml".into(), bytes: k8s_sky.as_bytes().to_vec() }, &AdapterEnv::default()).await.unwrap();
+        assert!(
+            !ex_k8s_sky.units[0].constraints.held.iter().any(|h| h.reason == rightsizer_core::HoldReason::Unclassifiable),
+            "kubernetes backend has verified outcome path"
+        );
     }
 }

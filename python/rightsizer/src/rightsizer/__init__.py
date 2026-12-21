@@ -49,7 +49,27 @@ from .types import Code, Context, Decision, Estimate, Hold, Input, OutcomeReport
 __version__ = "0.1.0"
 
 # Loaded on first attribute access, never by `import rightsizer`.
-_LAZY_SUBMODULES = ("_core", "plugin", "serve", "models", "export", "flyte", "ray", "gcp", "vertex", "azureml", "databricks", "run", "cli")
+_LAZY_SUBMODULES = (
+    "_core",
+    "plugin",
+    "serve",
+    "models",
+    "export",
+    "flyte",
+    "ray",
+    "gcp",
+    "vertex",
+    "azureml",
+    "databricks",
+    "aws",
+    "modal",
+    "skypilot",
+    "dstack",
+    "metaflow",
+    "airflow",
+    "run",
+    "cli",
+)
 
 
 def register_adapter(adapter: Any) -> Any:

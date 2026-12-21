@@ -10,9 +10,10 @@ source of truth. Every other copy follows it:
 * the ``rightsizer`` and ``rightsizer-cli`` PyPI packages read the version through
   maturin (``dynamic = ["version"]``); ``rightsizer`` pins
   ``rightsizer-runtime==X.Y.Z`` and ``rightsizer-cli==X.Y.Z`` (PEP 440 spelling);
-* ``rightsizer-runtime`` (hatchling) carries a static version;
-* both Python packages define ``__version__`` (the Flyte integration pins
-  ``rightsizer==__version__`` into task images, so it has to be right);
+* ``rightsizer-runtime`` and ``metaflow-rightsizer`` (hatchling) carry static
+  versions, and ``metaflow-rightsizer`` pins ``rightsizer==X.Y.Z``;
+* ``rightsizer`` and ``rightsizer-runtime`` define ``__version__`` (the Flyte
+  integration pins ``rightsizer==__version__`` into task images);
 * the Helm chart's ``version`` and ``appVersion`` (the image tag it deploys).
 
 Usage:
@@ -42,6 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = ROOT / "Cargo.toml"
 PY_RIGHTSIZER = ROOT / "python" / "rightsizer" / "pyproject.toml"
 PY_RUNTIME = ROOT / "python" / "rightsizer-runtime" / "pyproject.toml"
+PY_METAFLOW = ROOT / "python" / "metaflow-rightsizer" / "pyproject.toml"
 PY_CLI = ROOT / "packaging" / "rightsizer-cli" / "pyproject.toml"
 INIT_FILES = [
     ROOT / "python" / "rightsizer" / "src" / "rightsizer" / "__init__.py",
@@ -58,8 +60,8 @@ WORKSPACE_VERSION = re.compile(r'(\[workspace\.package\][^\[]*?^version\s*=\s*")
 CRATE_PIN = re.compile(r'(^rightsizer-[a-z0-9-]+\s*=\s*\{\s*path\s*=\s*"crates/[^"]+",\s*version\s*=\s*"=?)([^"]+)(")', re.MULTILINE)
 # `version = "…"` in a pyproject's [project] table.
 PROJECT_VERSION = re.compile(r'(\[project\][^\[]*?^version\s*=\s*")([^"]+)(")', re.MULTILINE | re.DOTALL)
-# `"rightsizer-runtime==…"`, `"rightsizer-runtime[fsspec]==…"`, `"rightsizer-cli==…"`.
-SIBLING_PIN = re.compile(r'("rightsizer-(?:runtime|cli)(?:\[[^\]]*\])?==)([^"]+)(")')
+# `"rightsizer==…"`, `"rightsizer-runtime==…"`, `"rightsizer-runtime[fsspec]==…"`, `"rightsizer-cli==…"`.
+SIBLING_PIN = re.compile(r'("rightsizer(?:-(?:runtime|cli))?(?:\[[^\]]*\])?==)([^"]+)(")')
 DUNDER_VERSION = re.compile(r'(^__version__\s*=\s*")([^"]+)(")', re.MULTILINE)
 CHART_VERSION = re.compile(r"(^version:\s*)(\S+)()", re.MULTILINE)
 CHART_APP_VERSION = re.compile(r'(^appVersion:\s*")([^"]+)(")', re.MULTILINE)
@@ -98,9 +100,10 @@ def check(tag: str | None) -> int:
         if "version" not in project.get("dynamic", []):
             errors.append(f'{rel(path)}: expected dynamic = ["version"], found static {project.get("version")!r}')
 
-    runtime = tomllib.loads(PY_RUNTIME.read_text())["project"]["version"]
-    if runtime != py_version:
-        errors.append(f"{rel(PY_RUNTIME)}: version {runtime!r} != {py_version!r}")
+    for path in (PY_RUNTIME, PY_METAFLOW):
+        ver = tomllib.loads(path.read_text())["project"]["version"]
+        if ver != py_version:
+            errors.append(f"{rel(path)}: version {ver!r} != {py_version!r}")
 
     pins = SIBLING_PIN.findall(PY_RIGHTSIZER.read_text())
     if len(pins) < 3:
@@ -108,6 +111,13 @@ def check(tag: str | None) -> int:
     for prefix, pinned, _ in pins:
         if pinned != py_version:
             errors.append(f"{rel(PY_RIGHTSIZER)}: {prefix}{pinned} != {py_version!r}")
+
+    mf_pins = SIBLING_PIN.findall(PY_METAFLOW.read_text())
+    if not mf_pins:
+        errors.append(f"{rel(PY_METAFLOW)}: expected rightsizer=={py_version} pin")
+    for prefix, pinned, _ in mf_pins:
+        if pinned != py_version:
+            errors.append(f"{rel(PY_METAFLOW)}: {prefix}{pinned} != {py_version!r}")
 
     for path in INIT_FILES:
         found = DUNDER_VERSION.search(path.read_text())
@@ -143,7 +153,9 @@ def bump(version: str) -> int:
     substitute(WORKSPACE, WORKSPACE_VERSION, version)
     substitute(WORKSPACE, CRATE_PIN, version, every=True)
     substitute(PY_RUNTIME, PROJECT_VERSION, py_version)
+    substitute(PY_METAFLOW, PROJECT_VERSION, py_version)
     substitute(PY_RIGHTSIZER, SIBLING_PIN, py_version, every=True)
+    substitute(PY_METAFLOW, SIBLING_PIN, py_version, every=True)
     for path in INIT_FILES:
         substitute(path, DUNDER_VERSION, py_version)
     substitute(CHART, CHART_VERSION, version)

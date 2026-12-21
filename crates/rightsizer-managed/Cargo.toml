@@ -1,6 +1,6 @@
 [package]
 name = "rightsizer-managed"
-description = "Managed ML platform adapters for rightsizer: Google Vertex AI, Azure Machine Learning and Databricks."
+description = "Managed ML and launcher platform adapters for rightsizer: Vertex AI, Azure ML, Databricks, AWS SageMaker/Batch, SkyPilot, and dstack."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,16 +8,18 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
-keywords = ["vertex-ai", "azureml", "databricks", "gpu", "rightsizing"]
+keywords = ["vertex-ai", "sagemaker", "aws-batch", "skypilot", "rightsizing"]
 categories = ["development-tools"]
 
 [dependencies]
 rightsizer-core.workspace = true
 rightsizer-plugin.workspace = true
 async-trait.workspace = true
+hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_norway.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

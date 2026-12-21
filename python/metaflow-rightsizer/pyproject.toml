@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "metaflow-rightsizer"
+# Kept equal to the Cargo workspace version by scripts/set_version.py.
+version = "0.1.0"
+description = "Metaflow extension providing the @rightsize step decorator (metaflow_extensions.rightsizer)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = ["rightsizer==0.1.0"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+]
+
+[project.urls]
+Homepage = "https://unionai-oss.github.io/rightsizer/"
+Source = "https://github.com/unionai-oss/rightsizer"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/metaflow_extensions"]

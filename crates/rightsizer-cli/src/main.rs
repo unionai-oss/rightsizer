@@ -9,6 +9,8 @@
 //! configuration error, 3 input parse error, 4 a wrapped submitter failed,
 //! 1 anything else.
 
+#![forbid(unsafe_code)]
+
 mod adapters;
 mod daemon;
 mod flyte;
@@ -22,7 +24,7 @@ mod ray;
 mod slurm_cmd;
 
 use std::io::Read as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -66,7 +68,7 @@ pub(crate) enum ReportFormat {
 enum Command {
     /// Decisions for a submission (mode = recommend).
     Recommend {
-        /// Platform adapter (`k8s`, `slurm`, `vertex`, `azureml`, `databricks`);
+        /// Platform adapter (`k8s`, `slurm`, `vertex`, `azureml`, `databricks`, `sagemaker`, `aws-batch`, `skypilot`, `dstack`);
         /// default: the file is a JSON `DecideRequest` (or a list of them) or a bare `WorkloadContext`.
         #[arg(short, long)]
         platform: Option<String>,
@@ -78,7 +80,7 @@ enum Command {
     },
     /// Rewrite a submission (mode = enforce under SPEC §2.3).
     Apply {
-        /// Platform adapter (`k8s`, `vertex`, `azureml`, `databricks`); default: `k8s`.
+        /// Platform adapter (`k8s`, `vertex`, `azureml`, `databricks`, `sagemaker`, `aws-batch`, `skypilot`, `dstack`); default: `k8s`.
         #[arg(short, long)]
         platform: Option<String>,
         /// File or `-`.
@@ -92,7 +94,7 @@ enum Command {
         /// Resubmit on OOM (Ladder, Kubernetes).
         #[arg(long)]
         watch: bool,
-        /// Also apply memory/CPU reductions on deploy-time surfaces (Vertex/Azure ML/Databricks).
+        /// Also apply memory/CPU reductions on deploy-time surfaces.
         #[arg(long)]
         reconcile: bool,
     },
@@ -391,7 +393,7 @@ async fn run(cli: Cli) -> Res {
         },
         Command::Shadow { tenant, key, since, format, per_run } => shadow(&cfg, tenant, key, &since, format, per_run, out).await,
         Command::Audit { platform, since, format, from_jsonl } => managed::audit(&cfg, &platform, &since, format, from_jsonl, out).await,
-        Command::History { action } => history(&cfg, action, out).await,
+        Command::History { action } => history(&cfg, cli.config.as_deref(), action, out).await,
         Command::Outcome { key, status, memory_peak, decision, invocation, attempt, duration } => {
             outcome(&cfg, &key, &status, memory_peak, decision, invocation, attempt, duration, out).await
         }
@@ -408,11 +410,21 @@ async fn run(cli: Cli) -> Res {
         Command::Serve { socket, listen } => daemon::serve(&cfg, socket, listen).await,
         Command::Plugin { args } => plugin_cmd::run(&cfg, args, out).await,
         Command::Apply { platform, file, out: out_path, diff, watch, reconcile } => {
-            #[cfg(feature = "managed")]
             if let Some(p) = platform.as_deref()
                 && managed::ManagedPlatform::parse(p).is_some()
             {
-                return managed::apply(&cfg, p, &file, out_path, diff, reconcile, out).await;
+                if watch {
+                    return Err(Fail::parse(format!("apply -p {p}: --watch is only supported on Kubernetes (`-p k8s`)")));
+                }
+                #[cfg(feature = "managed")]
+                {
+                    return managed::apply(&cfg, p, &file, out_path, diff, reconcile, out).await;
+                }
+                #[cfg(not(feature = "managed"))]
+                {
+                    let _ = (file, out_path, diff, reconcile);
+                    return Err(Fail::other(format!("apply for {p} requires the `managed` feature")));
+                }
             }
             let _ = reconcile;
             match platform.as_deref() {
@@ -427,7 +439,9 @@ async fn run(cli: Cli) -> Res {
                         Err(Fail::other("apply for k8s requires the `k8s` feature"))
                     }
                 }
-                Some(other) => Err(Fail::parse(format!("apply does not support platform {other:?} (supported: k8s, vertex, azureml, databricks)"))),
+                Some(other) => Err(Fail::parse(format!(
+                    "apply does not support platform {other:?} (supported: k8s, vertex, azureml, databricks, sagemaker, aws-batch, skypilot, dstack)"
+                ))),
             }
         }
         other => Err(Fail::other(format!("{} is not implemented yet", name(&other)))),
@@ -580,14 +594,14 @@ async fn shadow(cfg: &Config, tenant: Option<String>, key: Option<String>, since
     Ok(())
 }
 
-async fn history(cfg: &Config, action: HistoryCmd, out: Format) -> Res {
+async fn history(cfg: &Config, config_path: Option<&Path>, action: HistoryCmd, out: Format) -> Res {
     match action {
         #[cfg(feature = "k8s")]
         HistoryCmd::Import { source, args } if source == "k8s" || source == "kubernetes" => k8s::import(cfg, args, out).await,
         #[cfg(feature = "slurm")]
         HistoryCmd::Import { source, args } if source == "slurm" => slurm_cmd::import(cfg, args, out).await,
-        HistoryCmd::Import { source, args } if source == "flyte" => flyte::import(cfg, args),
-        HistoryCmd::Import { source, args } if managed::ManagedPlatform::parse(&source).is_some() => managed::import(cfg, &source, args),
+        HistoryCmd::Import { source, args } if source == "flyte" => flyte::import(cfg, config_path, args),
+        HistoryCmd::Import { source, args } if managed::ManagedPlatform::parse(&source).is_some() => managed::import(cfg, config_path, &source, args),
         HistoryCmd::Import { source, args } => {
             if source != "jsonl" {
                 // k8s/slurm land here only when their cargo feature is off.
@@ -597,7 +611,7 @@ async fn history(cfg: &Config, action: HistoryCmd, out: Format) -> Res {
                     _ => "",
                 };
                 return Err(Fail::other(format!(
-                    "history import {source}: unknown or unavailable importer{hint}; available: jsonl, flyte, vertex, azureml, databricks{}{}",
+                    "history import {source}: unknown or unavailable importer{hint}; available: jsonl, flyte, vertex, azureml, databricks, aws, sagemaker, aws-batch, modal, skypilot, dstack, metaflow, airflow{}{}",
                     if cfg!(feature = "k8s") { ", k8s" } else { "" },
                     if cfg!(feature = "slurm") { ", slurm" } else { "" },
                 )));

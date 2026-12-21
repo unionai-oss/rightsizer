@@ -139,3 +139,90 @@ fn azureml_and_databricks_recommend() {
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["key"], "databricks://adb1/svc/job/feat-train/fit");
 }
+
+#[test]
+fn sagemaker_batch_skypilot_dstack_recommend_apply_and_audit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = format!("file://{}", dir.path().join("store").display());
+    let cfg = dir.path().join("rsz.toml");
+    std::fs::write(
+        &cfg,
+        format!(
+            "[history]\nuri = {store:?}\ndurable = true\nshared = true\n\n\
+             [policy]\nmode = \"enforce\"\n\n\
+             [aws]\naccount = \"111122223333\"\nrole = \"ml-role\"\n\n\
+             [skypilot]\nworkspace = \"prod\"\nuser = \"alice\"\n\n\
+             [dstack]\nproject = \"mlproj\"\nuser = \"bob\"\n"
+        ),
+    )
+    .unwrap();
+
+    // 1. SageMaker: import history, recommend, apply --reconcile, audit.
+    let sm_file = dir.path().join("sm_job.json");
+    std::fs::write(
+        &sm_file,
+        r#"{"TrainingJobName": "fraud-train-2026-04-01-12-00-00-001", "ResourceConfig": {"InstanceType": "ml.m5.4xlarge", "InstanceCount": 1}}"#,
+    )
+    .unwrap();
+    let hist = dir.path().join("sm_hist.jsonl");
+    write_history_jsonl(&hist, "aws://111122223333/ml-role/training/fraud-train", 60, 6.0, 6);
+    rsz().args(["--config", cfg.to_str().unwrap(), "history", "import", "jsonl", hist.to_str().unwrap()]).assert().success();
+
+    let out = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "sagemaker", sm_file.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["key"], "aws://111122223333/ml-role/training/fraud-train");
+    let shape = v["shape"].as_str().expect("sagemaker shape");
+    assert_ne!(shape, "ml.m5.4xlarge");
+
+    let rec = rsz().args(["--config", cfg.to_str().unwrap(), "apply", "-p", "sagemaker", "--reconcile", sm_file.to_str().unwrap()]).output().unwrap();
+    assert!(rec.status.success(), "stderr: {}", String::from_utf8_lossy(&rec.stderr));
+    assert!(String::from_utf8_lossy(&rec.stdout).contains(shape));
+
+    let aud = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "audit", "aws", "--since", "30d"]).output().unwrap();
+    assert!(aud.status.success(), "stderr: {}", String::from_utf8_lossy(&aud.stderr));
+    let av: serde_json::Value = serde_json::from_slice(&aud.stdout).unwrap();
+    assert_eq!(av["platform"], "aws");
+
+    // 2. AWS Batch Fargate recommend.
+    let batch_file = dir.path().join("batch_job.json");
+    std::fs::write(
+        &batch_file,
+        r#"{"jobName": "etl-fargate", "platformCapabilities": ["FARGATE"], "containerOverrides": {"resourceRequirements": [{"type": "VCPU", "value": "4"}, {"type": "MEMORY", "value": "16384"}]}}"#,
+    )
+    .unwrap();
+    let bout = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "aws-batch", batch_file.to_str().unwrap()]).output().unwrap();
+    assert!(bout.status.success(), "stderr: {}", String::from_utf8_lossy(&bout.stderr));
+    let bv: serde_json::Value = serde_json::from_slice(&bout.stdout).unwrap();
+    assert_eq!(bv["key"], "aws://111122223333/ml-role/batch/etl-fargate");
+
+    // 3. SkyPilot YAML recommend.
+    let sky_file = dir.path().join("task.yaml");
+    std::fs::write(&sky_file, "name: sky-train\nresources:\n  cpus: 8+\n  memory: 32+\nrun: python train.py\n").unwrap();
+    let sout = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "skypilot", sky_file.to_str().unwrap()]).output().unwrap();
+    assert!(sout.status.success(), "stderr: {}", String::from_utf8_lossy(&sout.stderr));
+    let sv: serde_json::Value = serde_json::from_slice(&sout.stdout).unwrap();
+    assert_eq!(sv["key"], "sky://prod/alice/sky-train");
+
+    // 4. dstack YAML recommend + apply --reconcile.
+    let ds_file = dir.path().join("run.dstack.yml");
+    std::fs::write(&ds_file, "type: task\nname: ds-eval\nresources:\n  cpu: 4..16\n  memory: 16GB..64GB\ncommands:\n  - python eval.py\n").unwrap();
+    let dout = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "recommend", "-p", "dstack", ds_file.to_str().unwrap()]).output().unwrap();
+    assert!(dout.status.success(), "stderr: {}", String::from_utf8_lossy(&dout.stderr));
+    let dv: serde_json::Value = serde_json::from_slice(&dout.stdout).unwrap();
+    assert_eq!(dv["key"], "dstack://mlproj/bob/ds-eval");
+
+    let dapp =
+        rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "apply", "-p", "dstack", "--reconcile", ds_file.to_str().unwrap()]).output().unwrap();
+    assert!(dapp.status.success(), "stderr: {}", String::from_utf8_lossy(&dapp.stderr));
+    let dapv: serde_json::Value = serde_json::from_slice(&dapp.stdout).unwrap();
+    assert_eq!(dapv["platform"], "dstack");
+
+    // 5. AWS Batch apply -o json reports canonical "aws-batch" and --watch is rejected.
+    let bapp = rsz().args(["--config", cfg.to_str().unwrap(), "-o", "json", "apply", "-p", "aws-batch", batch_file.to_str().unwrap()]).output().unwrap();
+    assert!(bapp.status.success(), "stderr: {}", String::from_utf8_lossy(&bapp.stderr));
+    let bapv: serde_json::Value = serde_json::from_slice(&bapp.stdout).unwrap();
+    assert_eq!(bapv["platform"], "aws-batch");
+
+    rsz().args(["--config", cfg.to_str().unwrap(), "apply", "-p", "aws-batch", "--watch", batch_file.to_str().unwrap()]).assert().code(3);
+}

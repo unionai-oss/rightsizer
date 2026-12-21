@@ -74,8 +74,8 @@ pub fn platform(cfg: &Config, config_path: Option<&Path>, store: Option<&str>, a
 }
 
 /// `rsz history import flyte ARGS` → `… cli import ARGS` (the store is the configured one).
-pub fn import(cfg: &Config, args: Vec<String>) -> Result<(), Fail> {
-    let (mut cmd, py) = command(cfg, None, cfg.history.uri.as_deref())?;
+pub fn import(cfg: &Config, config_path: Option<&Path>, args: Vec<String>) -> Result<(), Fail> {
+    let (mut cmd, py) = command(cfg, config_path, cfg.history.uri.as_deref())?;
     cmd.arg("import").args(&args);
     exec(cmd, &py)
 }
@@ -108,7 +108,7 @@ mod tests {
         let e = platform(&cfg, None, None, vec!["flyte".into(), "run".into()]).unwrap_err();
         assert_eq!(e.code, 2);
         assert!(e.msg.contains("rightsizer[flyte]"), "{}", e.msg);
-        let e = import(&cfg, vec!["--since".into(), "1d".into()]).unwrap_err();
+        let e = import(&cfg, None, vec!["--since".into(), "1d".into()]).unwrap_err();
         assert_eq!(e.code, 2);
     }
 
