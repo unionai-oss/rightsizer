@@ -1,6 +1,8 @@
 //! Rendering: `text`, `json` or `yaml` (SPEC §12.1).
 
 use std::fmt::Write as _;
+use std::io::IsTerminal as _;
+use std::sync::OnceLock;
 
 use rightsizer_core::normalize::normalize;
 use rightsizer_core::units::{format_k8s_bytes, format_k8s_cpu};
@@ -15,7 +17,14 @@ fn plain<T: Serialize>(v: &T) -> String {
         Ok(serde_json::Value::String(s)) => s,
         Ok(serde_json::Value::Object(m)) => {
             let kind = m.get("kind").and_then(|k| k.as_str()).unwrap_or("?").to_string();
-            let rest: Vec<String> = m.iter().filter(|(k, _)| *k != "kind").map(|(k, v)| format!("{k}={}", v.to_string().trim_matches('"'))).collect();
+            let rest: Vec<String> = m
+                .iter()
+                .filter(|(k, _)| *k != "kind")
+                .map(|(k, v)| match v.as_f64() {
+                    Some(f) if v.is_f64() => format!("{k}={f:.2}"),
+                    _ => format!("{k}={}", v.to_string().trim_matches('"')),
+                })
+                .collect();
             if rest.is_empty() { kind } else { format!("{kind}({})", rest.join(", ")) }
         }
         Ok(v) => v.to_string(),
@@ -29,6 +38,45 @@ fn structured<T: Serialize + ?Sized>(v: &T, out: Format) -> Option<String> {
         Format::Yaml => Some(serde_norway::to_string(v).unwrap_or_default()),
         Format::Text => None,
     }
+}
+
+/// Whether text output is colored: stdout is a terminal and `NO_COLOR` is
+/// unset, or `CLICOLOR_FORCE` is set (and not `0`).
+fn color() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let set = |k| std::env::var_os(k).is_some_and(|v| !v.is_empty() && v != "0");
+        if std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()) {
+            return false;
+        }
+        set("CLICOLOR_FORCE") || std::io::stdout().is_terminal()
+    })
+}
+
+const BOLD: &str = "1";
+const DIM: &str = "2";
+const GREEN: &str = "1;32";
+const YELLOW: &str = "33";
+const CYAN: &str = "1;36";
+const MAGENTA: &str = "35";
+
+/// `text` in the SGR style `code` when color is on. Pad before styling.
+fn paint(code: &str, text: &str) -> String {
+    if color() && !text.is_empty() { format!("\x1b[{code}m{text}\x1b[0m") } else { text.to_string() }
+}
+
+/// The style of a recommended value against the prior: green down, yellow up.
+fn trend<T: PartialOrd>(prior: Option<T>, rec: Option<T>) -> &'static str {
+    match (prior, rec) {
+        (Some(p), Some(r)) if r < p => GREEN,
+        (Some(p), Some(r)) if r > p => YELLOW,
+        _ => BOLD,
+    }
+}
+
+/// A run status, green on success and red otherwise.
+pub fn status(s: &str) -> String {
+    paint(if s == "succeeded" { GREEN } else { "1;31" }, s)
 }
 
 /// Print a value as JSON/YAML, or `text()` for text.
@@ -45,8 +93,15 @@ fn human_bytes(b: f64) -> String {
     if gib >= 1.0 { format!("{gib:.1}Gi") } else { format!("{:.0}Mi", b / (1u64 << 20) as f64) }
 }
 
+/// A memory request: exact (`16Gi`, `30G`), else rounded (`98.8Gi`) rather
+/// than a bare byte count.
 fn mem(r: &Requests) -> String {
-    r.memory.map(|b| format_k8s_bytes(b.0)).unwrap_or_else(|| "-".into())
+    r.memory
+        .map(|b| {
+            let s = format_k8s_bytes(b.0);
+            if s.bytes().all(|c| c.is_ascii_digit()) && b.0 >= 1 << 20 { human_bytes(b.0 as f64) } else { s }
+        })
+        .unwrap_or_else(|| "-".into())
 }
 
 fn cpu(r: &Requests) -> String {
@@ -69,26 +124,51 @@ fn source(s: &DecisionSource) -> String {
 
 fn decision_text(d: &Decision, explain: bool) -> String {
     let mut s = String::new();
-    let _ = writeln!(s, "{} [{}]  mode {}  {}", d.key, d.unit.0, d.mode, source(&d.source));
-    let _ = writeln!(s, "  decision {}", d.id);
+    let _ = writeln!(
+        s,
+        "{} {}  {} {}  {}",
+        paint(CYAN, &d.key.to_string()),
+        paint(DIM, &format!("[{}]", d.unit.0)),
+        paint(DIM, "mode"),
+        paint(MAGENTA, &d.mode.to_string()),
+        paint(DIM, &source(&d.source))
+    );
+    let _ = writeln!(s, "  {}", paint(DIM, &format!("decision {}", d.id)));
     let (p, r, a) = (&d.prior.spec.requests, &d.recommended.requests, &d.applied.requests);
-    let _ = writeln!(s, "  {:<8} {:>10} {:>14} {:>10}", "", "prior", "recommended", "applied");
-    let _ = writeln!(s, "  {:<8} {:>10} {:>14} {:>10}", "memory", mem(p), mem(r), mem(a));
-    let _ = writeln!(s, "  {:<8} {:>10} {:>14} {:>10}", "cpu", cpu(p), cpu(r), cpu(a));
-    if p.gpu.is_some() || r.gpu.is_some() {
-        let _ = writeln!(s, "  {:<8} {:>10} {:>14} {:>10}", "gpu", gpu(p), gpu(r), gpu(a));
+    let show_gpu = p.gpu.is_some() || r.gpu.is_some();
+    let mut rows =
+        vec![("memory", mem(p), mem(r), mem(a), trend(p.memory.map(|b| b.0), r.memory.map(|b| b.0))), ("cpu", cpu(p), cpu(r), cpu(a), trend(p.cpu, r.cpu))];
+    if show_gpu {
+        let style = if gpu(p) == gpu(r) { BOLD } else { YELLOW };
+        rows.push(("gpu", gpu(p), gpu(r), gpu(a), style));
+    }
+    // Columns widen for long values (`A100-80G:1`) so they never run together.
+    let w = |i: usize, min: usize| rows.iter().map(|row| [&row.1, &row.2, &row.3][i].len() + 1).max().unwrap_or(0).max(min);
+    let (wp, wr, wa) = (w(0, 10), w(1, 14), w(2, 10));
+    let _ = writeln!(s, "  {}", paint(DIM, &format!("{:<8} {:>wp$} {:>wr$} {:>wa$}", "", "prior", "recommended", "applied")));
+    for (axis, pv, rv, av, rec_style) in &rows {
+        // Applied differs from recommended: held (or not yet trusted).
+        let av = if av != rv { paint(YELLOW, &format!("{av:>wa$}")) } else { format!("{av:>wa$}") };
+        let _ = writeln!(s, "  {:<8} {:>wp$} {} {}", axis, pv, paint(rec_style, &format!("{rv:>wr$}")), av);
     }
     if let Some(sh) = &d.shape {
-        let _ = writeln!(s, "  shape {sh}");
+        let _ = writeln!(s, "  shape {}", paint(BOLD, &sh.to_string()));
     }
     if let (Some(c), Some(pf)) = (d.expected_cost, d.p_fail) {
-        let _ = writeln!(s, "  expected ${c:.4} per run, p_fail {pf:.3}");
+        let _ = writeln!(s, "  {}", paint(DIM, &format!("expected ${c:.4} per run, p_fail {pf:.3}")));
     }
     for h in &d.held {
-        let _ = writeln!(s, "  held {}: {}{}", h.axis, plain(&h.reason), h.detail.as_ref().map(|x| format!(" ({x})")).unwrap_or_default());
+        let _ = writeln!(
+            s,
+            "  {} {}: {}{}",
+            paint(YELLOW, "held"),
+            h.axis,
+            plain(&h.reason),
+            paint(DIM, &h.detail.as_ref().map(|x| format!(" ({x})")).unwrap_or_default())
+        );
     }
     for a in &d.advisories {
-        let _ = writeln!(s, "  advisory {}", plain(a));
+        let _ = writeln!(s, "  {} {}", paint(YELLOW, "advisory"), plain(a));
     }
     if explain {
         if let Some(e) = &d.estimate {
