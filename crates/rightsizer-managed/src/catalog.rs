@@ -273,6 +273,158 @@ pub fn databricks_catalog(cloud: Option<&str>) -> Vec<Shape> {
     }
 }
 
+/// Built-in AWS SageMaker AI `ml.*` instance catalog (us-west-2 rates; aws.md §3.2).
+///
+/// Each shape carries `"training"`, `"processing"`, `"transform"`, `"spot"`, and
+/// `"default"` hourly prices, plus 5% reserved OS/agent memory.
+pub fn sagemaker_catalog() -> Vec<Shape> {
+    use AcceleratorId::*;
+    let sm = |name: &str, vcpu: u32, mem_gib: f64, gpu: Option<(AcceleratorId, u32)>, family: &str, train: f64, spot: f64| -> Shape {
+        let mem = (mem_gib * GIB as f64).round() as u64;
+        let mut price = BTreeMap::new();
+        price.insert("default".into(), train);
+        price.insert("training".into(), train);
+        price.insert("processing".into(), train);
+        price.insert("transform".into(), train);
+        price.insert("spot".into(), spot);
+        Shape {
+            name: name.into(),
+            cpu: MilliCpu(vcpu * 1000),
+            memory: Bytes(mem),
+            reserved: default_reserved(mem),
+            gpu: gpu.map(|(accel, count)| GpuShape { accel, count }),
+            price,
+            family: family.into(),
+        }
+    };
+    vec![
+        // ml.m5 (general purpose)
+        sm("ml.m5.large", 2, 8.0, None, "ml.m5", 0.115, 0.035),
+        sm("ml.m5.xlarge", 4, 16.0, None, "ml.m5", 0.230, 0.069),
+        sm("ml.m5.2xlarge", 8, 32.0, None, "ml.m5", 0.461, 0.138),
+        sm("ml.m5.4xlarge", 16, 64.0, None, "ml.m5", 0.922, 0.277),
+        sm("ml.m5.12xlarge", 48, 192.0, None, "ml.m5", 2.765, 0.830),
+        sm("ml.m5.24xlarge", 96, 384.0, None, "ml.m5", 5.530, 1.659),
+        // ml.c5 (compute optimized)
+        sm("ml.c5.xlarge", 4, 8.0, None, "ml.c5", 0.204, 0.061),
+        sm("ml.c5.2xlarge", 8, 16.0, None, "ml.c5", 0.408, 0.122),
+        sm("ml.c5.4xlarge", 16, 32.0, None, "ml.c5", 0.816, 0.245),
+        sm("ml.c5.9xlarge", 36, 72.0, None, "ml.c5", 1.836, 0.551),
+        sm("ml.c5.18xlarge", 72, 144.0, None, "ml.c5", 3.672, 1.102),
+        // ml.r5 (memory optimized)
+        sm("ml.r5.large", 2, 16.0, None, "ml.r5", 0.151, 0.045),
+        sm("ml.r5.xlarge", 4, 32.0, None, "ml.r5", 0.302, 0.091),
+        sm("ml.r5.2xlarge", 8, 64.0, None, "ml.r5", 0.605, 0.182),
+        sm("ml.r5.4xlarge", 16, 128.0, None, "ml.r5", 1.210, 0.363),
+        sm("ml.r5.12xlarge", 48, 384.0, None, "ml.r5", 3.629, 1.089),
+        sm("ml.r5.24xlarge", 96, 768.0, None, "ml.r5", 7.258, 2.177),
+        // ml.g4dn (T4-16G)
+        sm("ml.g4dn.xlarge", 4, 16.0, Some((T4_16G, 1)), "ml.g4dn", 0.736, 0.221),
+        sm("ml.g4dn.2xlarge", 8, 32.0, Some((T4_16G, 1)), "ml.g4dn", 0.940, 0.282),
+        sm("ml.g4dn.4xlarge", 16, 64.0, Some((T4_16G, 1)), "ml.g4dn", 1.505, 0.452),
+        sm("ml.g4dn.8xlarge", 32, 128.0, Some((T4_16G, 1)), "ml.g4dn", 2.720, 0.816),
+        sm("ml.g4dn.12xlarge", 48, 192.0, Some((T4_16G, 4)), "ml.g4dn", 4.890, 1.467),
+        sm("ml.g4dn.16xlarge", 64, 256.0, Some((T4_16G, 1)), "ml.g4dn", 5.440, 1.632),
+        // ml.g5 (A10G-24G: xlarge/2xl/4xl/8xl/16xl = 1 GPU; 12xl/24xl = 4; 48xl = 8)
+        sm("ml.g5.xlarge", 4, 16.0, Some((A10G_24G, 1)), "ml.g5", 1.408, 0.422),
+        sm("ml.g5.2xlarge", 8, 32.0, Some((A10G_24G, 1)), "ml.g5", 1.515, 0.455),
+        sm("ml.g5.4xlarge", 16, 64.0, Some((A10G_24G, 1)), "ml.g5", 2.030, 0.609),
+        sm("ml.g5.8xlarge", 32, 128.0, Some((A10G_24G, 1)), "ml.g5", 3.060, 0.918),
+        sm("ml.g5.12xlarge", 48, 192.0, Some((A10G_24G, 4)), "ml.g5", 7.090, 2.127),
+        sm("ml.g5.16xlarge", 64, 256.0, Some((A10G_24G, 1)), "ml.g5", 5.120, 1.536),
+        sm("ml.g5.24xlarge", 96, 384.0, Some((A10G_24G, 4)), "ml.g5", 10.180, 3.054),
+        sm("ml.g5.48xlarge", 192, 768.0, Some((A10G_24G, 8)), "ml.g5", 20.360, 6.108),
+        // ml.g6 (L4-24G)
+        sm("ml.g6.xlarge", 4, 16.0, Some((L4_24G, 1)), "ml.g6", 1.127, 0.338),
+        sm("ml.g6.2xlarge", 8, 32.0, Some((L4_24G, 1)), "ml.g6", 1.370, 0.411),
+        sm("ml.g6.4xlarge", 16, 64.0, Some((L4_24G, 1)), "ml.g6", 1.856, 0.557),
+        sm("ml.g6.8xlarge", 32, 128.0, Some((L4_24G, 1)), "ml.g6", 2.828, 0.848),
+        sm("ml.g6.12xlarge", 48, 192.0, Some((L4_24G, 4)), "ml.g6", 6.443, 1.933),
+        sm("ml.g6.24xlarge", 96, 384.0, Some((L4_24G, 4)), "ml.g6", 9.358, 2.807),
+        sm("ml.g6.48xlarge", 192, 768.0, Some((L4_24G, 8)), "ml.g6", 18.716, 5.615),
+        // ml.p4d / ml.p4de / ml.p5
+        sm("ml.p4d.24xlarge", 96, 1152.0, Some((A100_40G, 8)), "ml.p4d", 37.688, 11.306),
+        sm("ml.p4de.24xlarge", 96, 1152.0, Some((A100_80G, 8)), "ml.p4de", 47.110, 14.133),
+        sm("ml.p5.48xlarge", 192, 2048.0, Some((H100_80G, 8)), "ml.p5", 113.060, 33.918),
+    ]
+}
+
+/// Built-in AWS Batch EC2 instance catalog with registered memory (aws.md §4.2).
+///
+/// Batch advertises slightly less memory than installed RAM (e.g., ~97% minus 32 MiB
+/// ECS agent overhead), represented in `reserved`.
+pub fn aws_batch_ec2_catalog() -> Vec<Shape> {
+    use AcceleratorId::*;
+    let ec2 =
+        |name: &str, vcpu: u32, installed_mib: u64, registered_mib: u64, gpu: Option<(AcceleratorId, u32)>, family: &str, on_demand: f64, spot: f64| -> Shape {
+            let mib = 1u64 << 20;
+            let mem = installed_mib * mib;
+            let reserved = installed_mib.saturating_sub(registered_mib) * mib + 32 * mib;
+            let mut price = BTreeMap::new();
+            price.insert("default".into(), on_demand);
+            price.insert("standard".into(), on_demand);
+            price.insert("spot".into(), spot);
+            Shape {
+                name: name.into(),
+                cpu: MilliCpu(vcpu * 1000),
+                memory: Bytes(mem),
+                reserved: Bytes(reserved.min(mem)),
+                gpu: gpu.map(|(accel, count)| GpuShape { accel, count }),
+                price,
+                family: family.into(),
+            }
+        };
+    vec![
+        ec2("m5.large", 2, 8192, 7985, None, "m5", 0.096, 0.032),
+        ec2("m5.xlarge", 4, 16384, 15970, None, "m5", 0.192, 0.064),
+        ec2("m5.2xlarge", 8, 32768, 31940, None, "m5", 0.384, 0.128),
+        ec2("m5.4xlarge", 16, 65536, 63880, None, "m5", 0.768, 0.256),
+        ec2("m5.8xlarge", 32, 131072, 127760, None, "m5", 1.536, 0.512),
+        ec2("m5.16xlarge", 64, 262144, 255520, None, "m5", 3.072, 1.024),
+        ec2("c5.xlarge", 4, 8192, 7985, None, "c5", 0.170, 0.057),
+        ec2("c5.2xlarge", 8, 16384, 15970, None, "c5", 0.340, 0.113),
+        ec2("c5.4xlarge", 16, 32768, 31940, None, "c5", 0.680, 0.227),
+        ec2("c5.9xlarge", 36, 73728, 71865, None, "c5", 1.530, 0.510),
+        ec2("r5.large", 2, 16384, 15970, None, "r5", 0.126, 0.042),
+        ec2("r5.xlarge", 4, 32768, 31940, None, "r5", 0.252, 0.084),
+        ec2("r5.2xlarge", 8, 65536, 63880, None, "r5", 0.504, 0.168),
+        ec2("r5.4xlarge", 16, 131072, 127760, None, "r5", 1.008, 0.336),
+        ec2("g4dn.xlarge", 4, 16384, 15970, Some((T4_16G, 1)), "g4dn", 0.526, 0.158),
+        ec2("g4dn.2xlarge", 8, 32768, 31940, Some((T4_16G, 1)), "g4dn", 0.752, 0.226),
+        ec2("g5.xlarge", 4, 16384, 15970, Some((A10G_24G, 1)), "g5", 1.006, 0.302),
+        ec2("g5.2xlarge", 8, 32768, 31940, Some((A10G_24G, 1)), "g5", 1.212, 0.364),
+        ec2("g5.4xlarge", 16, 65536, 63880, Some((A10G_24G, 1)), "g5", 1.624, 0.487),
+        ec2("g5.12xlarge", 48, 196608, 191640, Some((A10G_24G, 4)), "g5", 5.672, 1.702),
+        ec2("p4d.24xlarge", 96, 1179648, 1150000, Some((A100_40G, 8)), "p4d", 32.773, 9.832),
+    ]
+}
+
+/// Legal AWS Batch Fargate vCPU / memory combinations (aws.md §4.2).
+pub fn aws_fargate_combos() -> Vec<rightsizer_core::Combo> {
+    use rightsizer_core::Combo;
+    let mib = |m: u64| Bytes(m * (1u64 << 20));
+    let gib = |g: u64| Bytes(g * GIB);
+    let range_gib = |lo: u64, hi: u64, step: u64| -> Vec<Bytes> { (lo..=hi).step_by(step as usize).map(gib).collect() };
+    vec![
+        Combo { cpu: MilliCpu(250), memory: vec![mib(512), gib(1), gib(2)] },
+        Combo { cpu: MilliCpu(500), memory: vec![gib(1), gib(2), gib(3), gib(4)] },
+        Combo { cpu: MilliCpu(1000), memory: range_gib(2, 8, 1) },
+        Combo { cpu: MilliCpu(2000), memory: range_gib(4, 16, 1) },
+        Combo { cpu: MilliCpu(4000), memory: range_gib(8, 30, 1) },
+        Combo { cpu: MilliCpu(8000), memory: range_gib(16, 60, 4) },
+        Combo { cpu: MilliCpu(16000), memory: range_gib(32, 120, 8) },
+        Combo { cpu: MilliCpu(32000), memory: range_gib(64, 240, 16) },
+    ]
+}
+
+/// Built-in multi-cloud catalog used by launchers (SkyPilot, dstack) when no
+/// live cloud catalog is provided (launchers.md §1.2, §2.2).
+pub fn launcher_catalog() -> Vec<Shape> {
+    let mut out = aws_batch_ec2_catalog();
+    out.extend(vertex_catalog());
+    out
+}
+
 /// Merge custom/override shapes (by name) on top of a base catalog.
 pub fn merge_catalog(mut base: Vec<Shape>, extra: Vec<Shape>) -> Vec<Shape> {
     if extra.is_empty() {
@@ -303,6 +455,7 @@ pub fn filter_catalog(catalog: &[Shape], prior_name: Option<&str>, families: &[S
                 return true;
             }
             if let Some(allow) = allowed
+                && !allow.is_empty()
                 && !allow.iter().any(|a| a == &s.name)
             {
                 return false;
@@ -333,7 +486,7 @@ pub fn sanitize_segment(raw: &str, fallback: &str) -> String {
     if s.is_empty() || s == "." || s == ".." { fallback.to_string() } else { s }
 }
 
-/// Sanitize a string into a valid workload key suffix.
+/// Sanitize a string into a valid workload key suffix (≤ 500 UTF-8 bytes, no empty/`.`/`..` segments).
 pub fn sanitize_suffix(raw: &str, fallback: &str) -> String {
     let parts: Vec<String> = raw
         .split('/')
@@ -344,10 +497,24 @@ pub fn sanitize_suffix(raw: &str, fallback: &str) -> String {
         .filter(|s| !s.is_empty())
         .collect();
     if parts.is_empty() {
+        return fallback.to_string();
+    }
+    let joined = parts.join("/");
+    let truncated = if joined.len() <= 500 {
+        joined
+    } else {
+        let mut end = 500;
+        while end > 0 && !joined.is_char_boundary(end) {
+            end -= 1;
+        }
+        joined[..end].to_string()
+    };
+    let mut final_parts: Vec<&str> = truncated.split('/').filter(|s| !s.is_empty() && *s != "." && *s != "..").collect();
+    if final_parts.is_empty() {
         fallback.to_string()
     } else {
-        let joined = parts.join("/");
-        joined.chars().take(500).collect()
+        final_parts.shrink_to_fit();
+        final_parts.join("/")
     }
 }
 

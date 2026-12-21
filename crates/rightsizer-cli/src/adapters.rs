@@ -145,6 +145,30 @@ pub async fn extract(platform: &str, file: &str, bytes: Vec<u8>, cfg: &Config) -
             let a = rightsizer_managed::DatabricksAdapter::new(rightsizer_managed::DatabricksSettings::from_env(&env));
             units_with_state(&a, |u| a.state_for_unit(u, &env), "databricks", native, &env).await
         }
+        #[cfg(feature = "managed")]
+        "aws" | "sagemaker" | "aws-sagemaker" => {
+            let env = crate::managed::adapter_env(cfg, crate::managed::ManagedPlatform::Aws);
+            let a = rightsizer_managed::SageMakerAdapter::new(rightsizer_managed::SageMakerSettings::from_env(&env));
+            units_with_state(&a, |u| a.state_for_unit(u, &env), "sagemaker", native, &env).await
+        }
+        #[cfg(feature = "managed")]
+        "aws-batch" | "batch" => {
+            let env = crate::managed::adapter_env(cfg, crate::managed::ManagedPlatform::AwsBatch);
+            let a = rightsizer_managed::AwsBatchAdapter::new(rightsizer_managed::AwsBatchSettings::from_env(&env));
+            units_with_state(&a, |u| a.state_for_unit(u, &env), "aws-batch", native, &env).await
+        }
+        #[cfg(feature = "managed")]
+        "skypilot" | "sky" => {
+            let env = crate::managed::adapter_env(cfg, crate::managed::ManagedPlatform::SkyPilot);
+            let a = rightsizer_managed::SkyPilotAdapter::new(rightsizer_managed::SkyPilotSettings::from_env(&env));
+            units_with_state(&a, |u| a.state_for_unit(u, &env), "skypilot", native, &env).await
+        }
+        #[cfg(feature = "managed")]
+        "dstack" => {
+            let env = crate::managed::adapter_env(cfg, crate::managed::ManagedPlatform::Dstack);
+            let a = rightsizer_managed::DstackAdapter::new(rightsizer_managed::DstackSettings::from_env(&env));
+            units_with_state(&a, |u| a.state_for_unit(u, &env), "dstack", native, &env).await
+        }
         other => Err(Fail::parse(format!("no adapter for platform {other:?} in this build (compiled in: {})", compiled().join(", ")))),
     }
 }
@@ -157,6 +181,6 @@ fn compiled() -> Vec<&'static str> {
     #[cfg(feature = "slurm")]
     v.push("slurm");
     #[cfg(feature = "managed")]
-    v.extend(["vertex", "azureml", "databricks"]);
+    v.extend(["vertex", "azureml", "databricks", "sagemaker", "aws-batch", "skypilot", "dstack"]);
     v
 }

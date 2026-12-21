@@ -2,19 +2,23 @@
 # Python SDK reference
 
 ```bash
-pip install rightsizer                 # core (native _core module)
+pip install rightsizer                 # core (native _core module + SkyPilot & dstack)
 pip install 'rightsizer[flyte]'        # rightsizer.flyte
 pip install 'rightsizer[ray]'          # rightsizer.ray
 pip install 'rightsizer[vertex]'       # rightsizer.vertex / rightsizer.gcp.vertex (or 'rightsizer[gcp]')
 pip install 'rightsizer[azureml]'      # rightsizer.azureml
 pip install 'rightsizer[databricks]'   # rightsizer.databricks
+pip install 'rightsizer[aws]'          # rightsizer.aws (SageMaker & Batch)
+pip install 'rightsizer[modal]'        # rightsizer.modal
+pip install 'rightsizer[metaflow]' metaflow-rightsizer   # rightsizer.metaflow + @rightsize extension
+pip install 'rightsizer[airflow]'      # rightsizer.airflow
 pip install 'rightsizer[serve]'        # rightsizer serve / rightsizer.serve (NumPy, no torch)
 pip install 'rightsizer[torch]'        # in-process transformers backend
 pip install 'rightsizer[trees]'        # rightsizer models convert
 ```
 
-`import rightsizer` imports none of Flyte, Ray, torch, or the cloud SDKs; heavy
-dependencies are imported lazily where they are used.
+`import rightsizer` imports none of Flyte, Ray, Modal, Metaflow, Airflow, torch,
+or the cloud SDKs; heavy dependencies are imported lazily where they are used.
 
 ## Engine and configuration
 
@@ -39,7 +43,7 @@ credentials explicitly (never through `os.environ`).
 
 ```python
 ctx = rs.Context(
-    key="k8s://dev/ml/job/etl/main",            # or python://, slurm://, flyte://, ray://, gcp://, azure://, databricks://
+    key="k8s://dev/ml/job/etl/main",            # or python://, slurm://, flyte://, ray://, gcp://, azure://, databricks://, aws://, modal://, sky://, dstack://, metaflow://, airflow://
     prior=rs.Resources(cpu=4, memory="16Gi"),   # cores or "500m"; bytes or "16Gi"; gpu="A100-80G:1"
     code=rs.Code.from_source(SRC),              # or from_path / from_digest / from_callable
     inputs=[rs.Input.from_uri("s3://b/x.parquet", format="parquet", bytes=1 << 30),
@@ -57,8 +61,8 @@ d.source                       # which estimator answered (kind/id/version)
 d.context                      # the context it was made for (for rs.outcome)
 ```
 
-Batch and async: `eng.decide_batch([...])`, `rs.arecommend`, `rs.aoutcome`;
-`rs.decide_group(ctxs, group=...)` sizes a group under one policy.
+Group and async: `rs.arecommend`, `rs.aoutcome`, and `rs.decide_group(ctxs)`
+(set `group="…"` on each `rs.Context` to size a group under one policy).
 
 ## Outcomes and history
 
@@ -91,11 +95,21 @@ import rightsizer.ray as rr
 def f(x): ...
 # also: rr.rightsize (decorator on existing ray.remote fns), sized actors, data.map_batches
 
-# Managed ML wrappers (S1 fail-open; inject RIGHTSIZER_DECISION)
+# Managed ML & AWS wrappers / hooks (S1 fail-open; inject RIGHTSIZER_DECISION)
 import rightsizer as rs
 rs.gcp.vertex.sized(custom_job, project="acme-ml", self_report=True).run()
 rs.azureml.sized(ml_client, self_report=True).jobs.create_or_update(job)
 rs.databricks.sized(workspace_client, cloud="aws").jobs.submit(run_name="etl", tasks=[...])
+rs.aws.install(account="123456789012", role="ml-role")        # botocore hook (SageMaker & Batch)
+rs.aws.sagemaker.run(training_params, wait=True)              # caller-owned OOM ladder
+rs.aws.batch.submit(batch_params, wait=True)                  # caller-owned OOM ladder
+
+# Modal, Launchers (SkyPilot & dstack), Orchestrators (Metaflow & Airflow)
+sized_fn = rs.modal.sized(modal_fn, workspace="acme")         # + @rs.modal.measure in-container
+# SkyPilot ~/.sky/config.yaml:  admin_policy: rightsizer.skypilot.Policy
+# dstack server entry point:    dstack.plugins -> rightsizer.dstack:Plugin (ApplyPolicy)
+# Metaflow step decorator:      from rightsizer.metaflow import rightsize  (@rightsize)
+# Airflow local_settings.py:    from rightsizer.airflow import pod_mutation_hook
 ```
 
 ## Model stack (`rightsizer.models`, `rightsizer.serve`)

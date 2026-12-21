@@ -172,7 +172,7 @@ store (S3 and S3-compatible, GCS, Azure).
     ```bash
     rsz recommend -p vertex custom-job.yaml
     rsz apply -p vertex --diff custom-job.yaml
-    rsz history import vertex --project acme-ml --region us-central1 --since 30d
+    rsz history import vertex --project acme-ml --location us-central1 --since 30d
     ```
 
 === "Azure ML"
@@ -308,12 +308,12 @@ every test suite, and where a contribution fits, from a doc typo to a new estima
 
 ## Status
 
-Pre-1.0 (`0.1.0`; milestones M0–M3 plus managed ML platforms Vertex AI, Azure
-ML, and Databricks implemented). Install `rsz` with Homebrew, uv, cargo or the
+Pre-1.0 (`0.1.0`; milestones M0–M3 plus managed clouds and platforms — Vertex AI,
+Azure ML, Databricks, AWS SageMaker & Batch, Modal, SkyPilot, dstack, Metaflow,
+and Airflow — implemented). Install `rsz` with Homebrew, uv, cargo or the
 `.deb`/`.rpm` packages, and the Python package with uv or pip
-([installation](guide/installation.md)). `rsz suggest`, `rsz mcp` and AWS
-managed clouds (SageMaker, Batch, Modal), SkyPilot, dstack, Metaflow, Airflow
-are specified but not implemented. The current list of limitations lives in
+([installation](guide/installation.md)). `rsz suggest` and `rsz mcp` are
+specified but not implemented. The current list of limitations lives in
 [IMPLEMENTATION-NOTES.md](https://github.com/unionai-oss/rightsizer/blob/main/docs/IMPLEMENTATION-NOTES.md).
 
 ## Where to next
@@ -325,6 +325,9 @@ are specified but not implemented. The current list of limitations lives in
 - **Run it on your platform?** The [Kubernetes](guide/platforms/kubernetes.md),
   [Slurm](guide/platforms/slurm.md), [Flyte](guide/platforms/flyte.md),
   [Ray](guide/platforms/ray.md), [Managed ML](guide/platforms/managed-ml.md),
+  [AWS](guide/platforms/aws.md), [Modal](guide/platforms/modal.md),
+  [Launchers (SkyPilot & dstack)](guide/platforms/launchers.md),
+  [Orchestrators (Metaflow & Airflow)](guide/platforms/orchestrators.md),
   [plugins](guide/platforms/plugins.md) and
   [model-serving](guide/platforms/model-serving.md) guides.
 - **Looking something up?** The [CLI](reference/cli.md),

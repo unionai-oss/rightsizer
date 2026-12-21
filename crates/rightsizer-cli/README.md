@@ -12,7 +12,7 @@ uv tool install rightsizer-cli            # prebuilt wheel from PyPI
 ```
 
 Feature flags: `s3`, `remote` (Estimator Protocol client); the default set
-is `k8s`, `slurm`, `postgres`. `--no-default-features --features slurm`
+is `k8s`, `slurm`, `managed`, `postgres`. `--no-default-features --features slurm`
 builds a Slurm-only `rsz` without `kube-rs`.
 
 Docs: <https://unionai-oss.github.io/rightsizer/> ·

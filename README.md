@@ -88,7 +88,7 @@ or Azure) sit behind every surface, plus other schedulers through
 
 ## Install
 
-The `rsz` CLI (Kubernetes, Slurm, Vertex AI, Azure ML, Databricks, plugins; no Python needed):
+The `rsz` CLI (Kubernetes, Slurm, Vertex AI, Azure ML, Databricks, AWS SageMaker & Batch, SkyPilot, dstack, plugins; no Python needed):
 
 ```bash
 brew install unionai-oss/tap/rightsizer     # macOS / Linux
@@ -108,7 +108,14 @@ uv add 'rightsizer[ray]'          # Ray
 uv add 'rightsizer[vertex]'       # Vertex AI (or 'rightsizer[gcp]')
 uv add 'rightsizer[azureml]'      # Azure ML
 uv add 'rightsizer[databricks]'   # Databricks
+uv add 'rightsizer[aws]'          # AWS SageMaker & AWS Batch
+uv add 'rightsizer[modal]'        # Modal
+uv add 'rightsizer[metaflow]'     # Metaflow (+ metaflow-rightsizer extension)
+uv add 'rightsizer[airflow]'      # Apache Airflow
 ```
+
+SkyPilot (`rs.skypilot`) and dstack (`rs.dstack`) work with base `rightsizer`
+(no extra required).
 
 The Kubernetes webhook: the Helm chart in
 [`deploy/helm/rightsizer`](deploy/helm/rightsizer) (image
@@ -206,7 +213,7 @@ rs.gcp.vertex.sized(job, project="acme-ml", self_report=True).run(sync=True)
 ```bash
 rsz recommend -p vertex custom-job.yaml
 rsz apply -p vertex --diff custom-job.yaml
-rsz history import vertex --project acme-ml --region us-central1 --since 30d
+rsz history import vertex --project acme-ml --location us-central1 --since 30d
 ```
 
 </details>

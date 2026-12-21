@@ -53,7 +53,7 @@ run_as = "ml-svc"
 ## Manifest CLI (`rsz`)
 
 `rsz` handles specs offline using built-in catalogs (plus optional
-`extra_shapes` / refreshed catalogs):
+`shapes` / refreshed catalogs):
 
 ```bash
 # Vertex AI (CustomJob YAML/JSON, KFP v2 pipeline JSON, BatchPredictionJob)
@@ -75,10 +75,10 @@ Deploy-time `rsz apply` defaults to **increases only** (preserving comments and
 formatting via minimal-diff scalar edits); pass `--reconcile` to allow
 reductions once S3 evidence is met.
 
-Run a fleet audit across one or more manifest files or directories:
+Run a fleet audit over imported history for a platform:
 
 ```bash
-rsz audit ./manifests/ -o json
+rsz audit vertex --since 30d -o json
 ```
 
 ## Python SDK wrappers
@@ -140,23 +140,24 @@ command's exact exit code (never failing the job if rightsizer errors).
 
 ```bash
 # Backfill run records (idempotent via Engine.import_runs)
-rsz history import vertex --project acme-ml --region us-central1 --since 30d
+rsz history import vertex --project acme-ml --location us-central1 --since 30d
 rsz history import azureml --subscription SUB --resource-group RG --workspace WS --since 30d
 rsz history import databricks --since 30d
 
-# Inspect or refresh catalogs and apply bundles
+# Inspect or refresh catalogs and rewrite bundles
 rsz vertex catalog --family g2-standard
 rsz azureml catalog --family Standard_D_v5
 rsz databricks catalog --cloud aws --family m5
-rsz databricks apply databricks.yml --diff [--reconcile]
+rsz databricks bundle databricks.yml [--reconcile]   # or: rsz apply -p databricks --diff databricks.yml
 ```
 
 ## Platform rules and caveats
 
 - **Vertex AI:** CustomJob multi-pool/multi-replica jobs are held as
   distributed in v1; `gpu_partition_size` (MIG) holds GPU changes and validates
-  `accelerator_count == 1`; KFP v2 compiled pipelines use exact `cpu_limit` /
-  `memory_limit` snapping with an advisory when a shape is snapped up.
+  `accelerator_count == 1`; KFP v2 compiled pipelines use inexact `cpu_limit` /
+  `memory_limit` snapping (recommend-only in v1) with an advisory when a shape
+  is snapped up.
 - **Azure ML:** Command, Pipeline, and Parallel jobs are sized per step;
   `instance_count > 1` is held as distributed; Kubernetes `InstanceType` CRs
   can be converted into catalog shapes via

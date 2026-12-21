@@ -95,12 +95,16 @@ Wheels for CPython 3.10+ on Linux (x86_64, aarch64) and macOS (arm64, x86_64).
 
 | you use | install |
 |---|---|
-| Python API | `uv add rightsizer` |
+| Python API (plus SkyPilot & dstack) | `uv add rightsizer` |
 | Flyte v2 | `uv add 'rightsizer[flyte]'` |
 | Ray | `uv add 'rightsizer[ray]'` |
 | Vertex AI (GCP) | `uv add 'rightsizer[vertex]'` (or `'rightsizer[gcp]'`) |
 | Azure ML | `uv add 'rightsizer[azureml]'` |
 | Databricks | `uv add 'rightsizer[databricks]'` |
+| AWS SageMaker & AWS Batch | `uv add 'rightsizer[aws]'` |
+| Modal | `uv add 'rightsizer[modal]'` |
+| Metaflow | `uv add 'rightsizer[metaflow]'` (plus `metaflow-rightsizer` for `@rightsize`) |
+| Apache Airflow | `uv add 'rightsizer[airflow]'` |
 | Model serving | `uv add 'rightsizer[serve]'` (NumPy, no torch) |
 | In-process transformers backend | `uv add 'rightsizer[torch]'` |
 | Trees conversion (`rightsizer models convert`) | `uv add 'rightsizer[trees]'` |
@@ -115,13 +119,14 @@ uvx rightsizer --version
 uvx --from 'rightsizer[serve]' rightsizer serve --help
 ```
 
-`import rightsizer` imports none of Flyte, Ray, or the cloud SDKs. `rsz flyte …`,
-`rsz ray …`, `rsz vertex|azureml|databricks …`, and
-`rsz history import flyte|vertex|azureml|databricks` delegate to the Python
-package. They run `python3 -m rightsizer…` (or `$RIGHTSIZER_PYTHON`), so install
-`rightsizer[cli]` into the environment that has the SDK, or point
-`RIGHTSIZER_PYTHON` at its interpreter. Without the package they print the
-install hint.
+`import rightsizer` imports none of Flyte, Ray, Modal, Metaflow, Airflow, or
+the cloud SDKs. `rsz flyte …`, `rsz ray …`,
+`rsz vertex|azureml|databricks|aws|sagemaker|aws-batch|modal|skypilot|dstack|metaflow|airflow …`,
+and `rsz history import flyte|vertex|azureml|databricks|aws|sagemaker|aws-batch|modal|skypilot|dstack|metaflow|airflow`
+delegate to the Python package. They run `python3 -m rightsizer…` (or
+`$RIGHTSIZER_PYTHON`), so install `rightsizer[cli]` into the environment that
+has the SDK, or point `RIGHTSIZER_PYTHON` at its interpreter. Without the
+package they print the install hint.
 
 ## From source
 

@@ -61,7 +61,7 @@
 
 - **Pure-Rust CLI** (`rsz` default `managed` feature):
   `rsz recommend|explain|apply -p vertex|azureml|databricks FILE` and
-  `rsz audit PATH...`. Deploy-time `apply` defaults to increases-only minimal
+  `rsz audit PLATFORM --since 30d`. Deploy-time `apply` defaults to increases-only minimal
   scalar diffs; pass `--reconcile` to permit reductions.
 - **Vertex AI** (`pip install 'rightsizer[vertex]'` / `'rightsizer[gcp]'`):
   `rs.gcp.vertex.sized(job)` wraps `CustomJob` (S1 fail-open, injects
@@ -83,6 +83,66 @@
 - **Self-report runner**: `python -m rightsizer.run -- CMD` (or
   `self_report=True` on Vertex/Azure ML wrappers) captures exact container /
   process memory and NVML peaks from inside any managed ML job.
+
+## AWS (SageMaker AI & AWS Batch)
+
+- **Pure-Rust CLI**: `rsz recommend|explain|apply -p sagemaker|aws-batch FILE`,
+  `rsz audit aws|sagemaker|aws-batch --since 30d`.
+- **Botocore hook & autoload** (`pip install 'rightsizer[aws]'`):
+  `rs.aws.install(...)` (or `RIGHTSIZER_AWS_INSTALL=1` via
+  `rightsizer_aws_autoload.pth` in `rightsizer-runtime`) registers
+  `before-parameter-build` hooks on SageMaker (`CreateTrainingJob`,
+  `CreateProcessingJob`, `CreateTransformJob`, `CreatePipeline`,
+  `UpdatePipeline`) and AWS Batch (`SubmitJob`, `SubmitServiceJob`).
+  Training/Processing `InstanceCount > 1` is held (`TransformJob` is
+  data-parallel); Fargate enforces the discrete vCPU/memory table; EKS enforces
+  250 m CPU steps.
+- **Caller-owned OOM retry ladders**: `rs.aws.sagemaker.run(params, wait=True)`
+  and `rs.aws.batch.submit(params, wait=True)` (or `rsz aws batch submit --wait`)
+  resubmit `<name>-rs<k>` on OOM and record attempt outcomes.
+- **History**: `rsz history import aws|sagemaker|aws-batch --since 30d` imports
+  SageMaker + CloudWatch and Batch outcomes.
+
+## Modal
+
+- **Python SDK** (`pip install 'rightsizer[modal]'`): `rs.modal.sized(fn_or_cls)`
+  wraps Modal Functions and Classes via `.with_options(...)` using
+  `PriceModel::UsageFloor`, coarse power-of-2 grid rounding, a rolling 24 h
+  `max_variants` cap, and importer-lag protection (no caller-owned retry ladder
+  in v1). `@rs.modal.measure` samples RSS + NVML inside the container.
+- **CLI**: `rsz modal rates` (alias `grid`), `rsz history import modal --from-json FILE`.
+
+## Launchers (SkyPilot & dstack)
+
+- **Pure-Rust CLI**: `rsz recommend|explain|apply -p skypilot|dstack FILE`,
+  `rsz audit skypilot|dstack --since 30d`.
+- **Python SDK** (strictly stdlib-only at top-level import):
+  - **SkyPilot**: `rightsizer.skypilot.Policy` (`admin_policy: rightsizer.skypilot.Policy`
+    in `~/.sky/config.yaml`) mutates `cpus` / `memory` preserving `+` vs exact
+    form, holds `num_nodes > 1` and `any_of`/`ordered`, is recommend-only
+    client-side, and enforces reductions only on backends with verified outcome
+    paths (`kubernetes`, `slurm`, or `[skypilot] enforce_backends`).
+  - **dstack**: `rightsizer.dstack:Plugin` (`dstack.plugins` entry point,
+    exposing `ApplyPolicy`) mutates range minimums clamped to user maximums
+    with 10-minute plan-to-apply memoization and live mode/breaker re-checks.
+    `rsz history import dstack --from-json FILE` imports `memory_working_set_bytes`.
+
+## Orchestrators (Metaflow & Apache Airflow)
+
+- **Metaflow** (`pip install 'rightsizer[metaflow]' metaflow-rightsizer`):
+  `@rightsize` step decorator (`rightsizer.metaflow.rightsize` /
+  `RightsizeStepDecorator`, discovered via `mfextinit_rightsizer.py`) snapshots
+  and restores `@resources`/`@kubernetes`/`@batch` per attempt, escalates on
+  `@retry`, coordinates downstream hooks via `RIGHTSIZER_DECIDED` /
+  `RIGHTSIZER_DECISION` / `RIGHTSIZER_ATTEMPT`, and samples process RSS in-task.
+  CLI: `rsz metaflow reconcile|import`, `rsz history import metaflow --from-json FILE`.
+- **Apache Airflow** (`pip install 'rightsizer[airflow]'`):
+  `from rightsizer.airflow import pod_mutation_hook` in `airflow_local_settings.py`
+  sizes `KubernetesPodOperator` and `KubernetesExecutor` pods (fail-open with
+  500 ms budget, mapped task group caching, Burstable limit preservation);
+  `RightsizerAirflowPlugin` (`airflow.plugins` entry point) runs
+  `RightsizerTaskListener` to populate `AttemptContext` for worker retry ladders.
+  CLI: `rsz airflow check|import`, `rsz history import airflow --from-json FILE`.
 
 ## Plugins and the daemon
 

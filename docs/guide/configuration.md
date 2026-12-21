@@ -5,8 +5,8 @@ rightsizer reads one configuration document. Search order (SPEC §12.1):
 
 1. `RIGHTSIZER_CONFIG` (or `--config FILE`)
 2. `./rightsizer.toml`
-3. XDG: `~/.config/rightsizer/rightsizer.toml`
-4. `/etc/rightsizer/rightsizer.toml`
+3. XDG: `~/.config/rightsizer/config.toml`
+4. `/etc/rightsizer/config.toml`
 5. `RIGHTSIZER__*` environment variables — `__` separates TOML table levels:
    `RIGHTSIZER__HISTORY__URI`, `RIGHTSIZER__POLICY__MODE`,
    `RIGHTSIZER__K8S__CLUSTER`, …
@@ -45,7 +45,7 @@ running engine only after the history/memo TTLs (10 min, `[decision] memo_ttl`).
 
 | key | default | meaning |
 |---|---|---|
-| `mode` | `recommend` | `recommend` / `shadow` / `enforce` |
+| `mode` | `recommend` | `off` / `observe` / `recommend` / `enforce` |
 | `max_mode` | `enforce` | highest mode any surface may use |
 | `enforce_without_prior` | `false` | enforce on units with no prior |
 | `allow_gpu_type_change` | `false` | opt in to GPU-type changes (S2) |
@@ -135,13 +135,42 @@ workspace = "adb-123.azuredatabricks.net"  # tenant prefix databricks://{workspa
 cloud = "aws"                   # aws | azure | gcp
 # host, run_as, warehouse_id, families, allowed_node_types, catalog_path, shapes, python
 
+[aws]
+account = "123456789012"        # tenant prefix aws://{account}/{role}
+regions = ["us-east-1"]
+# role, allowed_instance_types, tag ("off"|"auto"), platform_type ("EC2"|"FARGATE"|"EKS"),
+# catalog_path, decide_budget_ms, shapes, python
+# [aws.sagemaker]: families
+# [aws.audit]: cloudtrail
+
+[modal]
+workspace = "acme"              # tenant prefix modal://{workspace}/{environment}
+environment = "main"
+# max_variants, import_max_lag (e.g. "30m"), allow_fallback_collapse, decide_budget_ms, python
+
+[skypilot]
+workspace = "default"           # tenant prefix sky://{workspace}/{user}
+# user, enforce_backends, decide_budget_ms, shapes, python
+
+[dstack]
+project = "main"                # tenant prefix dstack://{project}/{user}
+# user, server_url, token_env, decide_budget_ms, shapes, python
+
+[metaflow]
+namespace = "production"        # tenant prefix metaflow://{namespace}
+# backend = "kubernetes" | "batch", decide_budget_ms, python
+
+[airflow]
+deployment = "prod"             # tenant prefix airflow://{deployment}
+# decide_budget_ms, python
+
 [serve]
-# `rsz serve` daemon: socket, listen address, tenant mappings
+# `rsz serve` daemon: socket, listen address, tenant mappings (`tenants_by_uid`)
 
 [plugins.nomad-demo]
-# out-of-process plugin by kind: path, sha256 pin, tenant mapping
+# out-of-process plugin by kind: path, sha256 pin, args, env, deadline_ms
 ```
 
-`[privacy]` controls what remote estimators may see (SPEC §11): by default a
-remote member gets input metadata and history, not source code
-(`send_source = true` opts in per member).
+`[privacy]` controls what remote estimators may see (SPEC §11): by default
+remote members get input metadata and history, not source code
+(`send_source = true` opts in).

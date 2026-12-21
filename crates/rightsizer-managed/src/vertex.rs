@@ -634,12 +634,14 @@ impl PlatformModel for VertexAdapter {
 pub(crate) fn pick_matching_shape<'a>(catalog: &'a [Shape], prior_mt: &str, spec: &ResourceSpec) -> Option<&'a Shape> {
     let prior_family = find_shape(catalog, prior_mt).map(|s| s.family.as_str());
     let req = &spec.requests;
-    // Exact usable-memory + cpu match first, preferring prior's family.
-    let exact = catalog.iter().filter(|s| {
-        req.memory.is_none_or(|m| s.usable() == m || s.memory == m)
-            && req.cpu.is_none_or(|c| s.cpu == c)
-            && req.gpu.is_none_or(|g| s.gpu.map(|sg| sg.count) == Some(g.count))
-    });
+    let gpu_matches = |s: &Shape| -> bool {
+        match req.gpu {
+            Some(g) => s.gpu.is_some_and(|sg| sg.count == g.count && sg.accel == g.accel),
+            None => s.gpu.is_none(),
+        }
+    };
+    // Exact usable-memory + cpu + gpu match first, preferring prior's family.
+    let exact = catalog.iter().filter(|s| req.memory.is_none_or(|m| s.usable() == m || s.memory == m) && req.cpu.is_none_or(|c| s.cpu == c) && gpu_matches(s));
     if let Some(sh) = exact.clone().find(|s| prior_family.is_none_or(|pf| s.family == pf)) {
         return Some(sh);
     }
@@ -647,14 +649,8 @@ pub(crate) fn pick_matching_shape<'a>(catalog: &'a [Shape], prior_mt: &str, spec
         return Some(sh);
     }
     // Fallback: cheapest covering shape in same family (or catalog).
-    let mut covering: Vec<&Shape> = catalog
-        .iter()
-        .filter(|s| {
-            req.memory.is_none_or(|m| s.usable() >= m)
-                && req.cpu.is_none_or(|c| s.cpu >= c)
-                && req.gpu.is_none_or(|g| s.gpu.is_some_and(|sg| sg.count == g.count && sg.accel == g.accel))
-        })
-        .collect();
+    let mut covering: Vec<&Shape> =
+        catalog.iter().filter(|s| req.memory.is_none_or(|m| s.usable() >= m) && req.cpu.is_none_or(|c| s.cpu >= c) && gpu_matches(s)).collect();
     covering.sort_by(|a, b| {
         let af = prior_family.is_some_and(|pf| a.family == pf);
         let bf = prior_family.is_some_and(|pf| b.family == pf);

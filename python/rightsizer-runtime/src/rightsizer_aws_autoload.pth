@@ -1,0 +1,1 @@
+import os; (os.environ.get("RIGHTSIZER_AWS_INSTALL") == "1" or os.environ.get("RIGHTSIZER_AWS_AUTOLOAD") == "1") and __import__("rightsizer_runtime._aws_boot", fromlist=["maybe_install"]).maybe_install()
