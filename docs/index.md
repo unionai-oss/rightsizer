@@ -49,7 +49,7 @@ v0.1.0 is out: prebuilt `rsz` binaries, `.deb`/`.rpm` packages, wheels on PyPI a
 `ghcr.io/unionai-oss/rsz` image. See [Installation](guide/installation.md) for the full matrix.
 
 <div class="rz-demo">
-  <img class="rz-demo__gif" src="assets/demo.gif" alt="rsz recommend on a Kubernetes Job asking for 16Gi and 4 CPUs: five recorded runs peak at 5–6Gi, and rsz then recommends 12Gi and 3 CPUs while holding the applied requests at the prior until trusted measured successes exist">
+  <img class="rz-demo__gif" src="assets/demo.gif" alt="rsz recommend on a Kubernetes Job asking for 16Gi and 4 CPUs: five recorded runs peak at 5–6Gi, and rsz then recommends 12Gi and 3 CPUs while holding the applied requests at the prior until trusted measured successes exist. The same command then reads a Slurm script with an A100 request and a Vertex AI CustomJob, where it recommends 8 of the 16 CPUs of an n1-highmem-16.">
 </div>
 
 The reduction is *recommended but held*: manual outcomes are unverified, and a reduction

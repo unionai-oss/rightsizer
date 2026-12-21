@@ -756,7 +756,7 @@ async fn outcome(
             rec.invocation_id,
             rec.attempt,
             rec.key,
-            serde_json::to_value(rec.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+            output::status(&serde_json::to_value(rec.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default())
         );
         if let Some(a) = &rep.attribution {
             s.push_str(&format!("attribution: {a}\n"));

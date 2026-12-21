@@ -11,7 +11,7 @@
 [CLI reference](https://unionai-oss.github.io/rightsizer/reference/cli/) ·
 [Releases](https://github.com/unionai-oss/rightsizer/releases)
 
-<img src="docs/assets/demo.gif" alt="rsz recommend on a Kubernetes Job asking for 16Gi and 4 CPUs: after five runs peak at 5–6Gi, rsz recommends 12Gi and 3 CPUs, and holds the applied requests at the prior until trusted measurements exist" width="860">
+<img src="docs/assets/demo.gif" alt="rsz recommend on a Kubernetes Job asking for 16Gi and 4 CPUs: after five runs peak at 5–6Gi, rsz recommends 12Gi and 3 CPUs, and holds the applied requests at the prior until trusted measurements exist. The same command then reads a Slurm script with an A100 request and a Vertex AI CustomJob, where it recommends 8 of the 16 CPUs of an n1-highmem-16." width="860">
 
 </div>
 
