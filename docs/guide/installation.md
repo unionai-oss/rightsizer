@@ -5,7 +5,7 @@ Each platform installs only what it needs (ARCHITECTURE §1): Kubernetes and
 Slurm users never need Python; Flyte users never get Ray or `kube-rs`, and the
 reverse.
 
-The current release is **v0.2.0** ([release notes and assets](https://github.com/unionai-oss/rightsizer/releases/tag/v0.2.0)).
+The current release is **v0.3.0** ([release notes and assets](https://github.com/unionai-oss/rightsizer/releases/tag/v0.3.0)).
 Packages are published from each `vX.Y.Z` tag (see
 [RELEASING.md](https://github.com/unionai-oss/rightsizer/blob/main/RELEASING.md)).
 
@@ -30,7 +30,7 @@ prebuilt binary (Linux x86_64/aarch64 with glibc 2.17+, macOS arm64/x86_64).
 === "Debian / Ubuntu"
 
     ```bash
-    VERSION=0.2.0  # latest: https://github.com/unionai-oss/rightsizer/releases
+    VERSION=0.3.0  # latest: https://github.com/unionai-oss/rightsizer/releases
     curl -fLO "https://github.com/unionai-oss/rightsizer/releases/download/v${VERSION}/rightsizer_${VERSION}_$(dpkg --print-architecture).deb"
     sudo apt install "./rightsizer_${VERSION}_$(dpkg --print-architecture).deb"
     ```
@@ -38,14 +38,14 @@ prebuilt binary (Linux x86_64/aarch64 with glibc 2.17+, macOS arm64/x86_64).
 === "RHEL / Fedora"
 
     ```bash
-    VERSION=0.2.0
+    VERSION=0.3.0
     sudo dnf install "https://github.com/unionai-oss/rightsizer/releases/download/v${VERSION}/rightsizer-${VERSION}-1.$(uname -m).rpm"
     ```
 
 === "Tarball"
 
     ```bash
-    VERSION=0.2.0
+    VERSION=0.3.0
     TARGET=x86_64-unknown-linux-gnu   # aarch64-unknown-linux-gnu, aarch64-apple-darwin, x86_64-apple-darwin
     curl -fL "https://github.com/unionai-oss/rightsizer/releases/download/v${VERSION}/rsz-${VERSION}-${TARGET}.tar.gz" | tar xz rsz
     sudo install -m 0755 rsz /usr/local/bin/rsz
@@ -85,7 +85,7 @@ helm install rightsizer deploy/helm/rightsizer -n rightsizer --create-namespace 
   --set watcher.prometheusUrl=http://prometheus-server.monitoring.svc
 ```
 
-Image tags: `0.2.0`, `0.2` and `latest`. See [the chart README](https://github.com/unionai-oss/rightsizer/blob/main/deploy/helm/rightsizer/README.md)
+Image tags: `0.3.0`, `0.3` and `latest`. See [the chart README](https://github.com/unionai-oss/rightsizer/blob/main/deploy/helm/rightsizer/README.md)
 and the [Kubernetes guide](platforms/kubernetes.md).
 
 ## Python package
@@ -139,7 +139,7 @@ cd python/rightsizer && ../../.venv/bin/maturin develop   # rightsizer + rightsi
 ## Verify
 
 ```bash
-rsz --version          # rsz 0.2.0
+rsz --version          # rsz 0.3.0
 rsz config show        # the effective configuration
 rsz plugin list        # out-of-process plugins on PATH
 ```

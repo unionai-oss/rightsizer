@@ -45,7 +45,7 @@ evidence ([the contract](guide/safety.md)).
 
 </div>
 
-v0.2.0 is out: prebuilt `rsz` binaries, `.deb`/`.rpm` packages, wheels on PyPI and the
+v0.3.0 is out: prebuilt `rsz` binaries, `.deb`/`.rpm` packages, wheels on PyPI and the
 `ghcr.io/unionai-oss/rsz` image. See [Installation](guide/installation.md) for the full matrix.
 
 <div class="rz-demo">
@@ -430,7 +430,7 @@ every test suite, and where a contribution fits, from a doc typo to a new estima
 
 ## Status
 
-Pre-1.0 (`0.2.0`; milestones M0–M3 plus managed clouds and platforms — Vertex AI,
+Pre-1.0 (`0.3.0`; milestones M0–M3 plus managed clouds and platforms — Vertex AI,
 Azure ML, Databricks, AWS SageMaker & Batch, Modal, SkyPilot, dstack, Metaflow,
 and Airflow — implemented). Install `rsz` with Homebrew, uv, cargo or the
 `.deb`/`.rpm` packages, and the Python package with uv or pip
