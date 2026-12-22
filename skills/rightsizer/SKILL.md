@@ -4,14 +4,17 @@ description: >-
   Right-size compute requests (memory, CPU, GPU) for AI workloads before they
   run, using the rightsizer (`rsz` CLI and the `rightsizer` Python SDK). Covers
   Kubernetes (manifests, Job/CronJob/PyTorchJob/TrainJob/RayJob, admission
-  webhook), Slurm (sbatch), Flyte v2 (RightsizedEnvironment), Ray, out-of-process
-  plugins, and serving the RightSize Bench decision/quantile-tree models behind
-  the Estimator Protocol. Use when the user asks how much memory/CPU/GPU a job,
-  pod, task or workflow should request; wants to right-size, avoid OOMs, cut
-  wasted reservations, set flyte.Resources or k8s requests; or wants to plug a
-  trained sizing model into a scheduler. Trigger words: rightsizer, rsz,
-  right-size, rightsize, resource tuning, sizing, OOM, requests, quotas,
-  flyte.Resources, Estimator Protocol, rightsize-bench.
+  webhook), Slurm (sbatch), Flyte v2 (RightsizedEnvironment), Ray, Vertex AI,
+  Azure ML, Databricks, AWS (SageMaker AI & Batch), Modal, SkyPilot, dstack,
+  Metaflow, Apache Airflow, out-of-process plugins, and serving the RightSize
+  Bench decision/quantile-tree models behind the Estimator Protocol. Use when
+  the user asks how much memory/CPU/GPU a job, pod, task or workflow should
+  request; wants to right-size, avoid OOMs, cut wasted reservations, set
+  flyte.Resources or k8s requests; or wants to plug a trained sizing model into
+  a scheduler. Trigger words: rightsizer, rsz, right-size, rightsize, resource
+  tuning, sizing, OOM, requests, quotas, flyte.Resources, SageMaker, AWS Batch,
+  Modal, SkyPilot, dstack, Metaflow, Airflow, Vertex AI, Azure ML, Databricks,
+  Estimator Protocol, rightsize-bench.
 ---
 
 # rightsizer
@@ -24,13 +27,16 @@ in place (inertness, S1).
 
 Two ways in:
 
-- **`rsz`** — the CLI (Kubernetes, Slurm, daemon, history tools). Install:
+- **`rsz`** — the CLI (Kubernetes, Slurm, Vertex AI, Azure ML, Databricks, AWS
+  SageMaker & Batch, SkyPilot, dstack, daemon, history tools). Install:
   `brew install unionai-oss/tap/rightsizer`, `uv tool install rightsizer-cli`,
   or `cargo install rightsizer-cli --locked` (add `--features s3` for object
   stores, `--features remote` to call served models).
-- **`rightsizer`** — the Python package (`uv add rightsizer` / `pip install rightsizer`, extras
-  `[flyte]`, `[ray]`, `[serve]`, `[torch]`, `[trees]`), for Python-native
-  platforms and the model stack.
+- **`rightsizer`** — the Python package (`uv add rightsizer` / `pip install rightsizer`,
+  base includes SkyPilot & dstack; extras `[flyte]`, `[ray]`, `[vertex]`/`[gcp]`,
+  `[azureml]`, `[databricks]`, `[aws]`, `[modal]`, `[metaflow]` +
+  `metaflow-rightsizer`, `[airflow]`, `[serve]`, `[torch]`, `[trees]`), for
+  Python-native platforms and the model stack.
 
 A history store backs every surface: `file://`, `sqlite://`, `postgres://`,
 `s3://`, `gs://`, `az://` (set `history.uri` in `rightsizer.toml`, `--store`, or
@@ -107,6 +113,22 @@ def etl_chunk(n_mb: int) -> int: ...
 
 Jobs: `rsz ray submit -- python job.py`.
 
+## Managed clouds, launchers & orchestrators
+
+- **Vertex AI, Azure ML, Databricks:** `rsz recommend|apply -p vertex|azureml|databricks FILE`,
+  SDK wrappers (`rs.gcp.vertex.sized`, `rs.azureml.sized`, `rs.databricks.sized`),
+  and `python -m rightsizer.run -- CMD` for in-container measurement.
+- **AWS (SageMaker AI & Batch):** `rsz recommend|apply -p sagemaker|aws-batch FILE`,
+  botocore hook `rs.aws.install()` (or `RIGHTSIZER_AWS_INSTALL=1`), and OOM retry
+  ladders `rs.aws.sagemaker.run(..., wait=True)` / `rs.aws.batch.submit(..., wait=True)`.
+- **Modal:** `rs.modal.sized(fn)` proxy + `@rs.modal.measure` in-container RSS/NVML
+  decorator (`rsz modal rates|import`).
+- **SkyPilot & dstack:** `rsz recommend|apply -p skypilot|dstack FILE`; server plugins
+  `admin_policy: rightsizer.skypilot.Policy` and `dstack.plugins -> rightsizer.dstack:Plugin`.
+- **Metaflow & Apache Airflow:** Metaflow `@rightsize` step decorator
+  (`rightsizer[metaflow]` + `metaflow-rightsizer`, or `METAFLOW_DEFAULT_DECOSPECS=rightsize`);
+  Airflow `pod_mutation_hook` + auto-discovered `RightsizerAirflowPlugin`.
+
 ## Estimator chain and served models
 
 Decisions come from a chain of estimators, first non-declining answer wins:
@@ -141,13 +163,13 @@ cold — the chain falls back to the prior when the budget expires, by design.
 
 Outcomes feed history, which feeds `history-peak` and the S3 evidence ladder:
 `rs.outcome(...)` / `rsz outcome KEY --status succeeded --memory-peak 9.8Gi`,
-imports with `rsz history import k8s|slurm|flyte`, inspect with
-`rsz history show KEY`.
+imports with `rsz history import k8s|slurm|flyte|vertex|azureml|databricks|sagemaker|aws-batch|modal|dstack|metaflow|airflow`,
+inspect with `rsz history show KEY`, and audit fleets with `rsz audit PLATFORM --since 30d`.
 
 ## References
 
 - [references/cli.md](references/cli.md) — every `rsz` command, config and env vars
 - [references/python-sdk.md](references/python-sdk.md) — the typed API
-- [references/platforms.md](references/platforms.md) — webhook/Helm, Slurm Lua, Flyte, Ray, plugins, daemon
+- [references/platforms.md](references/platforms.md) — webhook/Helm, Slurm Lua, Flyte, Ray, Managed ML, AWS, Modal, SkyPilot, dstack, Metaflow, Airflow, plugins, daemon
 - [references/model-serving.md](references/model-serving.md) — backends, chains, pools, gates, trees
 - [references/safety.md](references/safety.md) — the S1–S5 contract, trust, modes

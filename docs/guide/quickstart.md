@@ -210,8 +210,123 @@ python job.py`.
     python -m rightsizer.run -- python train.py --epochs 10
     ```
 
-Run `rsz audit ./manifests/` to audit all specs in a directory at once. See the
+Run `rsz audit vertex --since 30d` (or `azureml` / `databricks`) to audit imported history. See the
 [Managed ML guide](platforms/managed-ml.md).
+
+## AWS (SageMaker AI & AWS Batch)
+
+=== "SageMaker AI"
+
+    ```bash
+    rsz recommend -p sagemaker training-job.json
+    rsz apply -p sagemaker --diff training-job.json
+    rsz history import sagemaker --since 30d
+    ```
+
+=== "AWS Batch"
+
+    ```bash
+    rsz recommend -p aws-batch job-def.json
+    rsz apply -p aws-batch --diff job-def.json
+    rsz history import aws-batch --since 30d
+    ```
+
+=== "Botocore hook & retry ladders"
+
+    ```python
+    import rightsizer as rs
+
+    # Zero-code-change botocore hook (or set RIGHTSIZER_AWS_INSTALL=1):
+    rs.aws.install(account="123456789012", role="ml-role")
+
+    # Caller-owned OOM retry ladders:
+    rs.aws.sagemaker.run(training_params, wait=True, max_attempts=3)
+    rs.aws.batch.submit(batch_params, wait=True, max_attempts=3)
+    ```
+
+See the [AWS guide](platforms/aws.md).
+
+## Modal
+
+```python
+import modal
+import rightsizer as rs
+
+app = modal.App("embed")
+
+@app.function(cpu=8.0, memory=32768)
+@rs.modal.measure(workspace="acme", environment="main", app_name="embed")
+def embed(batch):
+    ...
+
+sized_embed = rs.modal.sized(embed, workspace="acme", environment="main")
+sized_embed.remote(items)
+```
+
+```bash
+rsz modal rates
+rsz history import modal --from-json modal-runs.json --workspace acme --environment main
+```
+
+See the [Modal guide](platforms/modal.md).
+
+## Launchers (SkyPilot & dstack)
+
+=== "SkyPilot"
+
+    ```yaml
+    # ~/.sky/config.yaml
+    admin_policy: rightsizer.skypilot.Policy
+    ```
+
+    ```bash
+    rsz recommend -p skypilot task.yaml
+    rsz apply -p skypilot --diff task.yaml
+    rsz audit skypilot --since 30d
+    ```
+
+=== "dstack"
+
+    ```bash
+    # Server plugin auto-registered via the dstack.plugins entry point
+    rsz recommend -p dstack run.dstack.yml
+    rsz apply -p dstack --diff run.dstack.yml
+    rsz history import dstack --from-json dstack-runs.json --project mlproj --user bob
+    ```
+
+See the [Launchers guide](platforms/launchers.md).
+
+## Orchestrators (Metaflow & Apache Airflow)
+
+=== "Metaflow"
+
+    ```python
+    from metaflow import FlowSpec, kubernetes, resources, retry, step
+    from rightsizer.metaflow import rightsize
+
+    class TrainFlow(FlowSpec):
+        @rightsize(namespace="prod")
+        @retry(times=2)
+        @resources(cpu=8, memory=32768)
+        @kubernetes(qos="Guaranteed")
+        @step
+        def train(self):
+            ...
+    ```
+
+    Install `metaflow-rightsizer` alongside `rightsizer[metaflow]` to use `@rightsize`
+    or `METAFLOW_DEFAULT_DECOSPECS=rightsize`.
+
+=== "Apache Airflow"
+
+    ```python
+    # airflow_local_settings.py
+    from rightsizer.airflow import pod_mutation_hook  # noqa: F401
+    ```
+
+    `RightsizerAirflowPlugin` registers automatically via the `airflow.plugins` entry point.
+
+See the [Orchestrators guide](platforms/orchestrators.md).
 
 ## A served model in the chain
 

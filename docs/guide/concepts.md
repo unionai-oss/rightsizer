@@ -21,7 +21,9 @@ flowchart LR
 
 Every unit of work gets a stable key — `k8s://dev/ml/job/train/main`,
 `slurm://hpc/none/train`, `python://alice/train`,
-`flyte://{org}/{project}/{domain}/{suffix}`, `ray://{tenant}/{key}`. History,
+`flyte://{org}/{project}/{domain}/{suffix}`, `ray://{tenant}/{key}`,
+`gcp://…`, `azure://…`, `databricks://…`, `aws://…`, `modal://…`, `sky://…`,
+`dstack://…`, `metaflow://…`, `airflow://…`. History,
 decisions and breakers attach to keys, not to submissions.
 
 The **context** is the information boundary (SPEC §5.2): the task's source
@@ -74,7 +76,10 @@ Records carry a **source** and a **trust** level:
 - `self_report` / `unverified` — manual `rs.outcome` / `rsz outcome`; they
   inform `history-peak` but never unlock reductions;
 - measured and authenticated — the k8s watcher, the Prometheus importer,
-  `sacct`, child-side Flyte/Ray measurement: the evidence S3(b) counts.
+  `sacct`, cloud/platform importers (Cloud Monitoring, Azure Monitor,
+  Databricks `node_timeline`, CloudWatch/Batch, dstack), and child-side
+  Flyte/Ray/Modal/Metaflow/`python -m rightsizer.run` measurement: the evidence
+  S3(b) counts.
 
 Decisions are memoized per context digest (10 min TTL; outcomes for a key
 invalidate sooner) and every decision is recorded, so `rsz shadow` can report

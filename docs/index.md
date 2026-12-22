@@ -45,7 +45,7 @@ evidence ([the contract](guide/safety.md)).
 
 </div>
 
-v0.1.0 is out: prebuilt `rsz` binaries, `.deb`/`.rpm` packages, wheels on PyPI and the
+v0.2.0 is out: prebuilt `rsz` binaries, `.deb`/`.rpm` packages, wheels on PyPI and the
 `ghcr.io/unionai-oss/rsz` image. See [Installation](guide/installation.md) for the full matrix.
 
 <div class="rz-demo">
@@ -87,6 +87,30 @@ Slurm `sacct` importer write the verified records that unlock it.
     <img src="assets/logos/databricks.svg" alt="Databricks">
     <span>Databricks</span>
   </a>
+  <a class="rz-logo-card" href="guide/platforms/aws/">
+    <img src="assets/logos/aws.svg" alt="AWS">
+    <span>AWS</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/modal/">
+    <img src="assets/logos/modal.svg" alt="Modal">
+    <span>Modal</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/launchers/#skypilot">
+    <img src="assets/logos/skypilot.svg" alt="SkyPilot">
+    <span>SkyPilot</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/launchers/#dstack">
+    <img src="assets/logos/dstack.svg" alt="dstack">
+    <span>dstack</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/orchestrators/#metaflow">
+    <img src="assets/logos/metaflow.svg" alt="Metaflow">
+    <span>Metaflow</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/orchestrators/#apache-airflow">
+    <img src="assets/logos/airflow.svg" alt="Apache Airflow">
+    <span>Airflow</span>
+  </a>
   <a class="rz-logo-card" href="reference/python-sdk/">
     <img src="assets/logos/python.svg" alt="Python">
     <span>Python</span>
@@ -102,6 +126,12 @@ Slurm `sacct` importer write the verified records that unlock it.
 | **Vertex AI** | `rsz recommend` / `explain` / `apply -p vertex` (CustomJob, KFP v2, BatchPredictionJob), `rsz audit`; `rightsizer.gcp.vertex.sized(job)`; Cloud Monitoring importer; `python -m rightsizer.run` |
 | **Azure ML** | `rsz recommend` / `explain` / `apply -p azureml` (Command, Pipeline, Parallel, K8s InstanceType, Serverless); `rightsizer.azureml.sized(ml_client)`; Azure Monitor importer |
 | **Databricks** | `rsz recommend` / `explain` / `apply -p databricks` (Asset Bundles, Jobs API; single-node & GPU clusters, cluster policy validation); `rightsizer.databricks.sized(client)`; `system.compute.node_timeline` importer |
+| **AWS (SageMaker & Batch)** | `rsz recommend` / `explain` / `apply -p sagemaker\|aws-batch`, `rsz audit`; `rightsizer.aws.install()` botocore hook (`RIGHTSIZER_AWS_INSTALL=1`), `sagemaker.run` & `batch.submit` OOM retry ladders; CloudWatch/SageMaker/Batch importers |
+| **Modal** | `rightsizer.modal.sized(fn)` `with_options` proxy (sync + `.aio`), `@rightsizer.modal.measure` RSS/NVML decorator, `UsageFloor` coarse grid & variant budget, `rsz modal rates\|import` |
+| **SkyPilot** | `rsz recommend` / `explain` / `apply -p skypilot`, `rsz audit skypilot`; `rightsizer.skypilot.Policy` server-side `AdminPolicy` plugin (stdlib-only top-level import) |
+| **dstack** | `rsz recommend` / `explain` / `apply -p dstack`; `rightsizer.dstack.Plugin` / `ApplyPolicy` (`dstack.plugins` entry point, stdlib-only); `rsz history import dstack` |
+| **Metaflow** | `@rightsize` step decorator (`rightsizer.metaflow` + `metaflow-rightsizer` extension, `METAFLOW_DEFAULT_DECOSPECS=rightsize`), in-task RSS sampling, `rsz metaflow reconcile\|import` |
+| **Apache Airflow** | `rightsizer.airflow.pod_mutation_hook` (fail-open K8s pod mutation) + `RightsizerAirflowPlugin` / `RightsizerTaskListener` (`airflow.plugins` entry point, worker retry ladders & dynamic task mapping) |
 | **Any Python code** | `rightsizer.recommend` / `outcome` / `decide_group`, `rightsizer.Engine`, `python -m rightsizer.run -- CMD` |
 | **Other schedulers** | out-of-process plugins (`rsz-plugin-<kind>`, JSON-RPC `rightsizer-plugin/1` over stdio) and shims talking to `rsz serve` over a Unix socket or HTTP |
 | **Model serving** | `rightsizer serve` (Estimator Protocol v1) for [RightSize Bench](https://github.com/unionai-oss/rightsize-bench) models via vLLM, SGLang, transformers or an OpenAI-compatible endpoint; `rightsizer models convert` (trees) |
@@ -207,6 +237,92 @@ store (S3 and S3-compatible, GCS, Azure).
     rsz history import databricks --since 30d
     ```
 
+=== "AWS"
+
+    ```python
+    import rightsizer as rs
+
+    rs.aws.install(account="123456789012", role="ml-role")   # or RIGHTSIZER_AWS_INSTALL=1
+    rs.aws.sagemaker.run(training_params, wait=True, max_attempts=3)
+    rs.aws.batch.submit(batch_params, wait=True, max_attempts=3)
+    ```
+
+    ```bash
+    rsz recommend -p sagemaker training-job.json
+    rsz recommend -p aws-batch job-def.json
+    rsz history import sagemaker --since 30d
+    rsz history import aws-batch --since 30d
+    ```
+
+=== "Modal"
+
+    ```python
+    import modal
+    import rightsizer as rs
+
+    app = modal.App("embed")
+
+    @app.function(cpu=8.0, memory=32768)
+    @rs.modal.measure(workspace="acme", environment="main", app_name="embed")
+    def embed(batch):
+        ...
+
+    sized_embed = rs.modal.sized(embed, workspace="acme", environment="main")
+    sized_embed.remote(items)
+    ```
+
+    ```bash
+    rsz modal rates
+    rsz history import modal --from-json modal-runs.json --workspace acme --environment main
+    ```
+
+=== "SkyPilot"
+
+    ```yaml
+    # ~/.sky/config.yaml
+    admin_policy: rightsizer.skypilot.Policy
+    ```
+
+    ```bash
+    rsz recommend -p skypilot task.yaml
+    rsz apply -p skypilot --diff task.yaml
+    rsz audit skypilot --since 30d
+    ```
+
+=== "dstack"
+
+    ```bash
+    # Installed automatically in dstack server via the dstack.plugins entry point
+    rsz recommend -p dstack run.dstack.yml
+    rsz apply -p dstack --diff run.dstack.yml
+    rsz history import dstack --from-json dstack-runs.json --project mlproj --user bob
+    ```
+
+=== "Metaflow"
+
+    ```python
+    from metaflow import FlowSpec, kubernetes, resources, retry, step
+    from rightsizer.metaflow import rightsize
+
+    class TrainFlow(FlowSpec):
+        @rightsize(namespace="prod")
+        @retry(times=2)
+        @resources(cpu=8, memory=32768)
+        @kubernetes(qos="Guaranteed")
+        @step
+        def train(self):
+            ...
+    ```
+
+=== "Airflow"
+
+    ```python
+    # airflow_local_settings.py
+    from rightsizer.airflow import pod_mutation_hook  # noqa: F401
+    ```
+
+    `RightsizerAirflowPlugin` is discovered automatically via the `airflow.plugins` entry point (`rightsizer`).
+
 === "Python"
 
     ```python
@@ -308,7 +424,7 @@ every test suite, and where a contribution fits, from a doc typo to a new estima
 
 ## Status
 
-Pre-1.0 (`0.1.0`; milestones M0–M3 plus managed clouds and platforms — Vertex AI,
+Pre-1.0 (`0.2.0`; milestones M0–M3 plus managed clouds and platforms — Vertex AI,
 Azure ML, Databricks, AWS SageMaker & Batch, Modal, SkyPilot, dstack, Metaflow,
 and Airflow — implemented). Install `rsz` with Homebrew, uv, cargo or the
 `.deb`/`.rpm` packages, and the Python package with uv or pip
