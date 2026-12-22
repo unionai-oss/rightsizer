@@ -7,6 +7,7 @@ repo_name = "unionai-oss/rightsizer"
 edit_uri = "edit/main/docs/"
 copyright = """Copyright &copy; 2026 Union.ai &mdash; Apache-2.0"""
 extra_css = ["stylesheets/extra.css"]
+extra_javascript = ["javascripts/lightbox.js"]
 # The design docs live in the repo, not on the site: the Development page links
 # them on GitHub (see docs/development.md).
 exclude_docs = """
@@ -31,14 +32,23 @@ nav = [
     "guide/platforms/slurm.md",
     "guide/platforms/flyte.md",
     "guide/platforms/ray.md",
-    "guide/platforms/managed-ml.md",
-    "guide/platforms/aws.md",
+    "guide/platforms/vertex-ai.md",
+    "guide/platforms/azure-ml.md",
+    "guide/platforms/databricks.md",
+    "guide/platforms/sagemaker.md",
+    "guide/platforms/aws-batch.md",
     "guide/platforms/modal.md",
-    "guide/platforms/launchers.md",
-    "guide/platforms/orchestrators.md",
+    "guide/platforms/skypilot.md",
+    "guide/platforms/dstack.md",
+    "guide/platforms/metaflow.md",
+    "guide/platforms/airflow.md",
     "guide/platforms/plugins.md",
     "guide/platforms/model-serving.md",
-    "guide/agent-skills.md",
+  ] },
+  { "Agents" = [
+    "agents/index.md",
+    "agents/skills.md",
+    "agents/workflows.md",
   ] },
   { "Reference" = [
     "reference/cli.md",
@@ -70,6 +80,7 @@ features = [
   "navigation.instant.prefetch",
   "navigation.path",
   "navigation.sections",
+  "navigation.tabs",
   "navigation.tabs.sticky",
   "navigation.top",
   "navigation.tracking",
@@ -79,6 +90,8 @@ features = [
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme)"
+primary = "deep-purple"
+accent = "purple"
 toggle.icon = "lucide/sun-moon"
 toggle.name = "Switch to light mode"
 
@@ -93,6 +106,8 @@ toggle.name = "Switch to dark mode"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: dark)"
 scheme = "slate"
+primary = "deep-purple"
+accent = "purple"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
 

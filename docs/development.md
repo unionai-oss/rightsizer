@@ -24,7 +24,7 @@ from people and from coding agents working on someone's behalf.
   training, benches and datasets, and the
   [v1 collection on Hugging Face](https://huggingface.co/collections/unionai/rightsize-bench-v1)
   publishes the baseline models.
-- **Point an agent at it:** the [agent skill](guide/agent-skills.md) teaches coding
+- **Point an agent at it:** the [agent skill](agents/skills.md) teaches coding
   agents the CLI, the SDK, every platform and the safety contract.
 
 ## Set up a working copy

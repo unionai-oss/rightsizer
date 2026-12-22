@@ -51,41 +51,47 @@ or Azure) sit behind every surface, plus other schedulers through
       <sub><b>Ray</b></sub>
     </td>
     <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/managed-ml/"><img src="docs/assets/logos/vertex-ai.svg" width="36" height="36" alt="Vertex AI"></a><br>
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/vertex-ai/"><img src="docs/assets/logos/vertex-ai.svg" width="36" height="36" alt="Vertex AI"></a><br>
       <sub><b>Vertex AI</b></sub>
-    </td>
-    <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/managed-ml/"><img src="docs/assets/logos/azure-ml.svg" width="36" height="36" alt="Azure ML"></a><br>
-      <sub><b>Azure ML</b></sub>
-    </td>
-    <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/managed-ml/"><img src="docs/assets/logos/databricks.svg" width="36" height="36" alt="Databricks"></a><br>
-      <sub><b>Databricks</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/aws/"><img src="docs/assets/logos/aws.svg" width="36" height="36" alt="AWS"></a><br>
-      <sub><b>AWS</b></sub>
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/azure-ml/"><img src="docs/assets/logos/azure-ml.svg" width="36" height="36" alt="Azure ML"></a><br>
+      <sub><b>Azure ML</b></sub>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/databricks/"><img src="docs/assets/logos/databricks.svg" width="36" height="36" alt="Databricks"></a><br>
+      <sub><b>Databricks</b></sub>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/sagemaker/"><img src="docs/assets/logos/aws.svg" width="36" height="36" alt="SageMaker AI"></a><br>
+      <sub><b>SageMaker AI</b></sub>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/aws-batch/"><img src="docs/assets/logos/aws.svg" width="36" height="36" alt="AWS Batch"></a><br>
+      <sub><b>AWS Batch</b></sub>
     </td>
     <td align="center" width="110">
       <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/modal/"><img src="docs/assets/logos/modal.svg" width="36" height="36" alt="Modal"></a><br>
       <sub><b>Modal</b></sub>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/launchers/#skypilot"><img src="docs/assets/logos/skypilot.svg" width="36" height="36" alt="SkyPilot"></a><br>
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/skypilot/"><img src="docs/assets/logos/skypilot.svg" width="36" height="36" alt="SkyPilot"></a><br>
       <sub><b>SkyPilot</b></sub>
     </td>
     <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/launchers/#dstack"><img src="docs/assets/logos/dstack.svg" width="36" height="36" alt="dstack"></a><br>
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/dstack/"><img src="docs/assets/logos/dstack.svg" width="36" height="36" alt="dstack"></a><br>
       <sub><b>dstack</b></sub>
     </td>
     <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/orchestrators/#metaflow"><img src="docs/assets/logos/metaflow.svg" width="36" height="36" alt="Metaflow"></a><br>
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/metaflow/"><img src="docs/assets/logos/metaflow.svg" width="36" height="36" alt="Metaflow"></a><br>
       <sub><b>Metaflow</b></sub>
     </td>
     <td align="center" width="110">
-      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/orchestrators/#apache-airflow"><img src="docs/assets/logos/airflow.svg" width="36" height="36" alt="Apache Airflow"></a><br>
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/airflow/"><img src="docs/assets/logos/airflow.svg" width="36" height="36" alt="Apache Airflow"></a><br>
       <sub><b>Airflow</b></sub>
     </td>
     <td align="center" width="110">

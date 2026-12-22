@@ -234,3 +234,162 @@
 @media (prefers-reduced-motion: reduce) {
   .md-typeset .rz-logos a.rz-logo-card { transition: none; }
 }
+
+/* Expandable lightbox wrapper and modal for images and Mermaid diagrams. */
+.rz-expand-wrap {
+  position: relative;
+  display: block;
+  margin: 1em 0;
+  border-radius: .75rem;
+}
+.rz-expand-wrap > img,
+.rz-expand-wrap > .mermaid {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+  border-radius: .75rem;
+  transition: box-shadow .15s ease;
+}
+.rz-expand-wrap--mermaid {
+  padding: .75rem;
+  border: 1px solid color-mix(in srgb, var(--md-default-fg-color) 10%, transparent);
+  background: color-mix(in srgb, var(--md-default-bg-color) 60%, transparent);
+  overflow-x: auto;
+}
+.rz-expand-wrap:hover > img,
+.rz-expand-wrap:focus-within > img,
+.rz-expand-wrap--mermaid:hover,
+.rz-expand-wrap--mermaid:focus-within {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--md-primary-fg-color) 55%, transparent);
+}
+.rz-expand-btn {
+  position: absolute;
+  top: .6rem;
+  right: .6rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--md-default-fg-color) 18%, transparent);
+  border-radius: .5rem;
+  background: color-mix(in srgb, var(--md-default-bg-color) 85%, transparent);
+  color: var(--md-default-fg-color);
+  cursor: pointer;
+  opacity: 0;
+  backdrop-filter: blur(6px);
+  transition: opacity .15s ease, border-color .15s ease, background-color .15s ease;
+}
+.rz-expand-btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+.rz-expand-wrap:hover .rz-expand-btn,
+.rz-expand-wrap:focus-within .rz-expand-btn {
+  opacity: 1;
+}
+.rz-expand-btn:hover,
+.rz-expand-btn:focus-visible {
+  border-color: var(--md-primary-fg-color);
+  background: color-mix(in srgb, var(--md-primary-fg-color) 18%, var(--md-default-bg-color));
+}
+@media (hover: none) {
+  .rz-expand-btn { opacity: .85; }
+}
+
+.rz-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: none;
+  flex-direction: column;
+  background: rgba(10, 10, 16, .88);
+  backdrop-filter: blur(8px);
+}
+.rz-lightbox.is-open {
+  display: flex;
+}
+.rz-lightbox__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .75rem 1.1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, .1);
+  color: rgba(255, 255, 255, .92);
+  font-size: .85rem;
+}
+.rz-lightbox__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.rz-lightbox__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  flex-shrink: 0;
+}
+.rz-lightbox__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 .5rem;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: .45rem;
+  background: rgba(255, 255, 255, .06);
+  color: #fff;
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.rz-lightbox__btn:hover,
+.rz-lightbox__btn:focus-visible {
+  border-color: #a78bfa;
+  background: rgba(139, 92, 246, .28);
+}
+.rz-lightbox__zoom {
+  min-width: 3.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.rz-lightbox__close svg {
+  width: 1rem;
+  height: 1rem;
+}
+.rz-lightbox__viewport {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 1.5rem;
+}
+.rz-lightbox__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: auto;
+}
+.rz-lightbox__img {
+  display: block;
+  height: auto;
+  object-fit: contain;
+  border-radius: .6rem;
+  box-shadow: 0 24px 70px -20px rgba(0, 0, 0, .75);
+}
+.rz-lightbox__mermaid {
+  padding: 1.25rem;
+  border-radius: .75rem;
+  background: var(--md-default-bg-color);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 24px 70px -20px rgba(0, 0, 0, .75);
+}
+.rz-lightbox__placeholder {
+  display: block;
+}
