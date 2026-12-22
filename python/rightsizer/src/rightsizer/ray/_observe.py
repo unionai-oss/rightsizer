@@ -230,7 +230,7 @@ class Observer:
         c = classify(exc, state_error_type=state_type, state_error_message=state_msg)
         if c.worker_reported and t.measured:
             return
-        record_outcome(t, c)
+        record_outcome(t, c, stats=self.stats)
 
 
 def state_api_error(ref: Any) -> Tuple[Optional[str], Optional[str]]:
@@ -249,7 +249,7 @@ def state_api_error(ref: Any) -> Tuple[Optional[str], Optional[str]]:
         return None, None
 
 
-def record_outcome(t: Tracked, c: Classified) -> None:
+def record_outcome(t: Tracked, c: Classified, *, stats: Optional[Dict[str, int]] = None) -> None:
     """Write the driver's RunRecord for ``t`` through the engine (S1: logs on failure)."""
     from rightsizer_runtime.wire import Confidence, OutcomeSource, OutcomeSourceKind, RunStatus, Trust
 
@@ -268,7 +268,7 @@ def record_outcome(t: Tracked, c: Classified) -> None:
         cluster=t.cluster,
     )
     t.engine.outcome(rec)
-    _observer.stats["written"] += 1
+    (stats if stats is not None else _observer.stats)["written"] += 1
 
 
 _observer = Observer()

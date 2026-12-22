@@ -14,29 +14,37 @@ import json
 import math
 from collections.abc import Sequence
 from pathlib import Path
-
-import numpy as np
+from typing import Any
 
 NOVELTY_FORMAT = "rightsizer-novelty/1"
 SD_FLOOR = 1e-6
 
 
-def _clean(X, fill: float) -> np.ndarray:
+def _np() -> Any:
+    from rightsizer._deps import require_extra
+
+    return require_extra("numpy", "export", feature="rightsizer.export novelty")
+
+
+def _clean(X, fill: float) -> Any:
+    np = _np()
     a = np.array([[fill if v is None else v for v in row] for row in X], dtype=float)
     a[np.isnan(a)] = fill
     return a
 
 
-def standardization(reference_matrix, fill: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+def standardization(reference_matrix, fill: float = 0.0) -> tuple[Any, Any]:
     """``(mean, scale)`` of the raw reference rows."""
+    np = _np()
     R = _clean(reference_matrix, fill)
     mu, sd = R.mean(0), R.std(0)
     return mu, np.where(sd > SD_FLOOR, sd, 1.0)
 
 
-def mean_knn_distances(reference_matrix, X, k: int, *, mean=None, scale=None, fill: float = 0.0) -> np.ndarray:
+def mean_knn_distances(reference_matrix, X, k: int, *, mean=None, scale=None, fill: float = 0.0) -> Any:
     """Mean Euclidean distance from each raw row of ``X`` to its ``k`` nearest
     raw reference rows, in the reference's standardized space."""
+    np = _np()
     R = _clean(reference_matrix, fill)
     if mean is None or scale is None:
         mean, scale = standardization(R, fill)
@@ -67,6 +75,7 @@ def export_novelty(
     rows (:func:`mean_knn_distances`), whose ECDF the evaluator returns.
     ``needs_code`` defaults to "some feature is a code token" (``tok.*``).
     """
+    np = _np()
     R = _clean(reference_matrix, fill)
     if R.ndim != 2 or R.shape[1] != len(feature_names) or len(R) == 0:
         raise ValueError("reference_matrix must be a non-empty (n, len(feature_names)) matrix")
@@ -99,14 +108,21 @@ def export_novelty(
 
 def novelty_distance(doc, x: Sequence[float | None]) -> float:
     """Mean distance of one raw row to its ``k`` nearest reference rows."""
+    ref = doc.get("reference") or ()
+    if not ref:
+        raise ValueError("novelty document has empty reference set")
     fill = doc.get("fill", 0.0)
     z = [((fill if (v is None or (isinstance(v, float) and math.isnan(v))) else v) - m) / s for v, m, s in zip(x, doc["mean"], doc["scale"])]
-    d = sorted(math.sqrt(sum((a - b) ** 2 for a, b in zip(r, z))) for r in doc["reference"])
-    k = min(doc["k"], len(d))
+    d = sorted(math.sqrt(sum((a - b) ** 2 for a, b in zip(r, z))) for r in ref)
+    k = min(int(doc["k"]), len(d))
+    if k <= 0:
+        raise ValueError("novelty document k must be >= 1")
     return sum(d[:k]) / k
 
 
 def evaluate_novelty(doc, x: Sequence[float | None]) -> float:
     """ECDF value in [0, 1]: the fraction of knots ≤ the row's distance."""
-    knots = doc["ecdf"]
+    knots = doc.get("ecdf") or ()
+    if not knots:
+        raise ValueError("novelty document has empty ecdf")
     return bisect.bisect_right(knots, novelty_distance(doc, x)) / len(knots)

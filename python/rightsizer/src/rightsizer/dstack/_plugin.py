@@ -189,52 +189,66 @@ def _read_range(obj: Any) -> Tuple[Optional[float], Optional[float], bool]:
     return lo_f, hi_f, True
 
 
-def _parse_dstack_gpu(raw: Any) -> Optional[Dict[str, Any]]:
+def _parse_dstack_gpu(raw: Any) -> Tuple[Optional[Dict[str, Any]], bool]:
+    """Parse dstack GPU spec -> ``(gpu_dict, is_multi_or_range)``."""
     if raw is None or raw is False:
-        return None
+        return None, False
     if isinstance(raw, int) and raw > 0:
-        return {"accel": "unknown-gpu", "count": raw}
+        return {"accel": "unknown-gpu", "count": raw}, False
     if isinstance(raw, str):
         s = raw.strip()
         if not s:
-            return None
+            return None, False
         if s.isdigit() and int(s) > 0:
-            return {"accel": "unknown-gpu", "count": int(s)}
+            return {"accel": "unknown-gpu", "count": int(s)}, False
         parts = [p.strip() for p in s.split(":") if p.strip()]
         name = parts[0]
         cnt = 1
         mem_suf = ""
+        is_range = "," in name
+        if is_range:
+            name = name.split(",", 1)[0].strip()
         for p in parts[1:]:
+            if ".." in p:
+                is_range = True
             lo = p.split("..", 1)[0].strip()
             if lo.isdigit() and int(lo) > 0:
                 cnt = int(lo)
             elif p.upper().endswith("GB"):
                 mem_suf = p
         key = (f"{name}-{mem_suf}" if mem_suf else name).upper().replace("_", "-")
-        return {"accel": _GPU_MAP.get(key, "unknown-gpu"), "count": cnt}
+        return {"accel": _GPU_MAP.get(key, "unknown-gpu"), "count": cnt}, is_range
     if isinstance(raw, Mapping):
         raw_name = raw.get("name")
-        if isinstance(raw_name, (list, tuple)) and raw_name:
-            raw_name = raw_name[0]
+        multi = False
+        if isinstance(raw_name, (list, tuple)):
+            multi = len(raw_name) > 1
+            raw_name = raw_name[0] if raw_name else None
         raw_cnt = raw.get("count")
         if isinstance(raw_cnt, Mapping):
+            if raw_cnt.get("min") != raw_cnt.get("max"):
+                multi = True
             raw_cnt = raw_cnt.get("min")
         cnt = int(raw_cnt) if raw_cnt is not None and int(raw_cnt) > 0 else 1
         if not raw_name and raw.get("count") is None:
-            return None
+            return None, False
         key = str(raw_name or "").upper().replace("_", "-")
-        return {"accel": _GPU_MAP.get(key, "unknown-gpu"), "count": cnt}
+        return {"accel": _GPU_MAP.get(key, "unknown-gpu"), "count": cnt}, multi
     raw_name = getattr(raw, "name", None)
-    if isinstance(raw_name, (list, tuple)) and raw_name:
-        raw_name = raw_name[0]
+    multi = False
+    if isinstance(raw_name, (list, tuple)):
+        multi = len(raw_name) > 1
+        raw_name = raw_name[0] if raw_name else None
     raw_cnt = getattr(raw, "count", None)
     if raw_cnt is not None and not isinstance(raw_cnt, int):
+        if getattr(raw_cnt, "min", None) != getattr(raw_cnt, "max", None):
+            multi = True
         raw_cnt = getattr(raw_cnt, "min", None)
     if not raw_name and raw_cnt is None:
-        return None
+        return None, False
     cnt = int(raw_cnt) if raw_cnt is not None and int(raw_cnt) > 0 else 1
     key = str(raw_name or "").upper().replace("_", "-")
-    return {"accel": _GPU_MAP.get(key, "unknown-gpu"), "count": cnt}
+    return {"accel": _GPU_MAP.get(key, "unknown-gpu"), "count": cnt}, multi
 
 
 def _fmt_num(v: float) -> str:
@@ -438,14 +452,17 @@ class ApplyPolicy(_dstack_apply_policy_base()):
                 return spec
 
             nodes = int((cfg.get("nodes") if isinstance(cfg, Mapping) else getattr(cfg, "nodes", 1)) or 1)
-            distributed = nodes > 1
+            replicas_raw = cfg.get("replicas") if isinstance(cfg, Mapping) else getattr(cfg, "replicas", None)
+            rep_lo, rep_hi, _ = _read_range(replicas_raw)
+            replicated = (rep_lo is not None and rep_lo > 1) or (rep_hi is not None and rep_hi > 1)
+            distributed = nodes > 1 or replicated
 
             cpu_raw = res.get("cpu") if isinstance(res, Mapping) else getattr(res, "cpu", None)
             mem_raw = res.get("memory") if isinstance(res, Mapping) else getattr(res, "memory", None)
             gpu_raw = res.get("gpu") if isinstance(res, Mapping) else getattr(res, "gpu", None)
             cpu_r = _read_range(cpu_raw)
             mem_r = _read_range(mem_raw)
-            gpu_val = _parse_dstack_gpu(gpu_raw)
+            gpu_val, gpu_multi = _parse_dstack_gpu(gpu_raw)
 
             from rightsizer import Context, default_engine
             from rightsizer._managed import decision_env_payload, platform_config
@@ -481,7 +498,10 @@ class ApplyPolicy(_dstack_apply_policy_base()):
                 held = []
                 if distributed:
                     for ax in ("gpu_type", "memory", "cpu"):
-                        held.append({"axis": ax, "reason": "distributed", "detail": f"nodes={nodes} > 1"})
+                        held.append({"axis": ax, "reason": "distributed", "detail": f"nodes={nodes} > 1 or replicated service"})
+                if gpu_multi:
+                    for ax in ("gpu_type", "gpu_count"):
+                        held.append({"axis": ax, "reason": "platform", "detail": "multi-GPU / range GPU spec held in v1"})
                 if held:
                     constraints["held"] = held
                 ceiling: Dict[str, Any] = {}
@@ -562,8 +582,12 @@ class ApplyPolicy(_dstack_apply_policy_base()):
                         setattr(res, "cpu", mut_cpu)
 
                 if new_mem_b is not None and mem_raw is not None:
-                    new_gib = max(1, (int(new_mem_b) + GIB - 1) // GIB)
-                    mut_mem = _write_range_min(mem_raw, float(new_gib), mem_r[1] if mem_r[2] else None, is_mem=True)
+                    # Preserve sub-GiB precision for MB/MiB specs instead of inflating < 1 GiB to 1 GiB.
+                    if isinstance(mem_raw, str) and ("MB" in mem_raw.upper() or "MIB" in mem_raw.upper()):
+                        new_gib_f = max(1.0 / 1024.0, float(int(new_mem_b)) / float(GIB))
+                    else:
+                        new_gib_f = float(max(1, (int(new_mem_b) + GIB - 1) // GIB))
+                    mut_mem = _write_range_min(mem_raw, new_gib_f, mem_r[1] if mem_r[2] else None, is_mem=True)
                     if isinstance(res, dict):
                         res["memory"] = mut_mem
                     else:

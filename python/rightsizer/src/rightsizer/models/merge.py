@@ -57,16 +57,24 @@ def lora_rank(adapter_dir: str, default: int = 16) -> int:
 def merge(release_dir: str, out: str, *, base_model: str | None = None, dtype: str = "bfloat16") -> str:
     """Fold the release's adapter into its base model; write a ``Qwen3ForCausalLM``
     checkpoint (tied LM head as in the base) and the tokenizer to ``out``."""
-    import torch
-    from peft import PeftModel
-    from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
+    from rightsizer._deps import require_extra
+
+    from .backends.transformers_backend import _load_pretrained
+
+    torch = require_extra("torch", "torch", feature="rightsizer models merge")
+    peft = require_extra("peft", "torch", feature="rightsizer models merge")
+    transformers = require_extra("transformers", "torch", feature="rightsizer models merge")
+    PeftModel = peft.PeftModel
+    AutoModel = transformers.AutoModel
+    AutoModelForCausalLM = transformers.AutoModelForCausalLM
+    AutoTokenizer = transformers.AutoTokenizer
 
     with open(os.path.join(release_dir, "rightsize_config.json")) as f:
         base_model = base_model or json.load(f)["base_model"]
     dt = {"float32": torch.float32, "bfloat16": torch.bfloat16, "float16": torch.float16}[dtype]
-    torso = AutoModel.from_pretrained(base_model, dtype=torch.float32)
+    torso = _load_pretrained(AutoModel, base_model, torch.float32)
     torso = PeftModel.from_pretrained(torso, release_dir).merge_and_unload()
-    lm = AutoModelForCausalLM.from_pretrained(base_model, dtype=torch.float32)
+    lm = _load_pretrained(AutoModelForCausalLM, base_model, torch.float32)
     lm.model.load_state_dict(torso.state_dict(), strict=True)
     lm = lm.to(dt)
     os.makedirs(out, exist_ok=True)

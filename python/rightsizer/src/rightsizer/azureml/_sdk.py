@@ -9,14 +9,15 @@ S1: any rightsizer error is logged and the job is submitted untouched.
 from __future__ import annotations
 
 import copy
-import json
 import logging
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rightsizer._managed import (
+    decision_env_payload,
     filter_catalog,
     find_shape,
     merge_catalog,
+    platform_config,
     sanitize_segment,
     sanitize_suffix,
     shape_to_prior_dict,
@@ -146,26 +147,27 @@ def size_job(
 
         if decision.mode is Mode.ENFORCE and decision.shape and decision.shape != instance_type:
             if resources is None:
-                resources = {"instance_type": decision.shape, "instance_count": instance_count}
+                if not isinstance(obj, Mapping):
+                    try:
+                        from azure.ai.ml.entities import JobResourceConfiguration  # type: ignore[import-untyped]
+
+                        resources = JobResourceConfiguration(instance_type=decision.shape, instance_count=instance_count)
+                    except Exception:
+                        resources = {"instance_type": decision.shape, "instance_count": instance_count}
+                else:
+                    resources = {"instance_type": decision.shape, "instance_count": instance_count}
                 _set_attr_or_key(obj, "resources", resources)
             else:
                 _set_attr_or_key(resources, "instance_type", decision.shape)
 
-        marker = json.dumps(
-            {
-                "v": 1,
-                "decision_id": decision.id,
-                "key": decision.key,
-                "mode": decision.mode.value,
-                "applied": decision.applied.to_dict(),
-                "origin_prior": decision.prior.to_dict(),
-            }
-        )
-        new_env = dict(env_vars) if isinstance(env_vars, Mapping) else {}
-        new_env["RIGHTSIZER_DECISION"] = marker
-        if store_uri:
-            new_env["RIGHTSIZER__HISTORY__URI"] = store_uri
-        _set_attr_or_key(obj, "environment_variables", new_env)
+        marker = decision_env_payload(decision.to_dict(), fallback_key=key)
+        if marker or store_uri:
+            new_env = dict(env_vars) if isinstance(env_vars, Mapping) else {}
+            if marker:
+                new_env["RIGHTSIZER_DECISION"] = marker
+            if store_uri:
+                new_env["RIGHTSIZER__HISTORY__URI"] = store_uri
+            _set_attr_or_key(obj, "environment_variables", new_env)
 
         if self_report:
             cmd = _get_attr_or_key(obj, "command")
@@ -226,12 +228,13 @@ class SizedMLClient:
     ) -> None:
         self._client = ml_client
         self._engine = engine
-        self._subscription = subscription or getattr(ml_client, "subscription_id", None) or "default"
-        self._workspace = workspace or getattr(ml_client, "workspace_name", None) or "default"
-        self._principal = principal or "default"
+        acfg = platform_config(engine, "azureml")
+        self._subscription = subscription or getattr(ml_client, "subscription_id", None) or acfg.get("subscription") or "default"
+        self._workspace = workspace or getattr(ml_client, "workspace_name", None) or acfg.get("workspace") or "default"
+        self._principal = principal or acfg.get("principal") or "default"
         self._mode = mode
-        self._families = families
-        self._allowed_instance_types = allowed_instance_types
+        self._families = families if families is not None else acfg.get("families")
+        self._allowed_instance_types = allowed_instance_types if allowed_instance_types is not None else acfg.get("allowed_instance_types")
         self._extra_shapes = extra_shapes
         self._self_report = self_report
         self._store_uri = store_uri

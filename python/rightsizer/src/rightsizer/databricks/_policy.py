@@ -8,6 +8,7 @@ submission is emitted.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 
@@ -59,6 +60,14 @@ class ClusterPolicy:
                     return False, f"{field}={value} below policy minValue {lo}"
                 if hi is not None and value > hi:
                     return False, f"{field}={value} above policy maxValue {hi}"
+        elif kind == "regex":
+            pattern = rule.get("pattern")
+            if isinstance(pattern, str):
+                try:
+                    if re.fullmatch(pattern, str(value)) is None:
+                        return False, f"{value!r} does not match cluster policy {field} regex {pattern!r}"
+                except re.error:
+                    return False, f"invalid cluster policy {field} regex {pattern!r}"
         return True, None
 
     def validate_node_type(self, node_type: str, field: str = "node_type_id") -> None:

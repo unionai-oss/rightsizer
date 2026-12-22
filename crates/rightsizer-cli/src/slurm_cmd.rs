@@ -202,18 +202,10 @@ fn rotate_key(rest: Vec<String>, out: Format) -> Result<(), Fail> {
         "status" => None,
         _ => return Err(Fail::parse("rotate-key step must be stage, promote, retire or status")),
     };
-    // Replace a key file atomically, keeping its owner and group (the
-    // daemon's copy belongs to the service user, job_submit.lua's to SlurmUser).
+    // Replace a key file atomically via KeyRing::save (writes a 0600 temp file,
+    // preserves existing owner/group via fchown, fsyncs, and atomically renames).
     let replace = |p: &Path, ring: &KeyRing| -> Result<(), Fail> {
-        use std::os::unix::fs::MetadataExt;
-        let owner = std::fs::metadata(p).ok().map(|m| (m.uid(), m.gid()));
-        if p.exists() {
-            std::fs::remove_file(p).map_err(Fail::other)?;
-        }
         ring.save(p).map_err(Fail::other)?;
-        if let Some((u, g)) = owner {
-            let _ = std::os::unix::fs::chown(p, Some(u), Some(g));
-        }
         Ok(())
     };
     if let Some(s) = step {
@@ -496,7 +488,7 @@ pub async fn import(cfg: &Config, args: Vec<String>, out: Format) -> Result<(), 
         let want = (d.applied.requests.memory, d.applied.requests.cpu.map(|c| rightsizer_core::MilliCpu(c.0.div_ceil(1000).max(1) * 1000)));
         let ladder = r.invocation_id == ladder_invocation(&id) || r.invocation_id.starts_with(&format!("{}_", ladder_invocation(&id)));
         let ok = match got {
-            Some((m, c)) if ladder => c.is_none() || want.1.is_none() || c == want.1 || m.is_none() || m >= want.0,
+            Some((m, c)) if ladder => (c.is_none() || want.1.is_none() || c == want.1) && (m.is_none() || want.0.is_none() || m >= want.0),
             Some((m, c)) => {
                 (m.is_none() || want.0.is_none() || m.map(|x| x.0.div_ceil(1 << 20)) == want.0.map(|x| x.0.div_ceil(1 << 20)))
                     && (c.is_none() || want.1.is_none() || c == want.1)

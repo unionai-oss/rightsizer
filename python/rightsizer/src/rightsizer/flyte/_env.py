@@ -85,8 +85,10 @@ def has_rightsizer(image: Any) -> bool:
         if getattr(layer, "package_name", None) == "rightsizer":
             return True
         for p in getattr(layer, "packages", None) or ():
-            if isinstance(p, str) and p.replace(" ", "").startswith(("rightsizer==", "rightsizer>=", "rightsizer[")):
-                return True
+            if isinstance(p, str):
+                norm = p.replace(" ", "")
+                if norm == "rightsizer" or norm.startswith(("rightsizer==", "rightsizer>=", "rightsizer~=", "rightsizer<", "rightsizer[")):
+                    return True
     return False
 
 

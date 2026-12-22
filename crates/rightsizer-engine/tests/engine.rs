@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use common::*;
+use rightsizer_core::breaker::BreakerScope;
 use rightsizer_core::*;
 use rightsizer_engine::{Config, ContextInput, DecideRequest};
 use rightsizer_history::HistoryStore;
@@ -191,4 +192,51 @@ async fn metrics_cover_spec_names() {
     for m in ["rightsizer_decisions_total", "rightsizer_decision_latency_seconds", "rightsizer_held_total", "rightsizer_outcome_join_ratio"] {
         assert!(text.contains(m), "missing {m}");
     }
+}
+
+#[tokio::test]
+async fn decide_group_respects_per_member_ceiling() {
+    let r = rig(12.0).await;
+    let mut m0 = seed_req(prior_gib(4, 2), ladder_platform(), Mode::Enforce);
+    let mut m1 = seed_req(prior_gib(4, 2), ladder_platform(), Mode::Enforce);
+    if let ContextInput::Seed { unit, group, .. } = &mut m0.context {
+        *unit = UnitId("w0".into());
+        *group = Some(GroupId("grp".into()));
+    }
+    if let ContextInput::Seed { unit, group, .. } = &mut m1.context {
+        *unit = UnitId("w1".into());
+        *group = Some(GroupId("grp".into()));
+    }
+    m1.constraints.ceiling.memory = Some(Bytes::gib(6));
+    let ds = r.engine.decide_group(vec![m0, m1]).await;
+    assert_eq!(ds.len(), 2);
+    assert!(ds[0].applied.requests.memory.unwrap() > Bytes::gib(6));
+    assert!(ds[1].applied.requests.memory.unwrap() <= Bytes::gib(6), "member ceiling must be enforced: {:?}", ds[1].applied);
+}
+
+#[tokio::test]
+async fn shadow_fits_since_ignores_unverified_and_cross_key_records() {
+    let r = rig(1.0).await;
+    let scope = BreakerScope::Workload { key: key() };
+    r.engine.breaker_trip(scope, Some("oom".into())).await.unwrap();
+    r.clock.advance(Duration::from_secs(10));
+    let d = r.engine.decide(seed_req(prior_gib(8, 2), ladder_platform(), Mode::Recommend)).await;
+    let other_key = WorkloadKey::parse("k8s://cluster/team/other").unwrap();
+    // 5 Unverified runs on same key + 5 Verified runs on a different key reusing d.id
+    // must NOT count as trusted shadow fits and must NOT half-open the breaker.
+    for i in 0..5 {
+        let mut u = success(&format!("inv-u-{i}"), t0() + chrono::Duration::seconds(15 + i), 0.5, 8);
+        u.decision_id = Some(d.id);
+        u.trust = Trust::Unverified;
+        r.store.put_run(&u).await.unwrap();
+
+        let mut c = success(&format!("inv-c-{i}"), t0() + chrono::Duration::seconds(15 + i), 0.5, 8);
+        c.key = other_key.clone();
+        c.decision_id = Some(d.id);
+        c.trust = Trust::Verified;
+        r.store.put_run(&c).await.unwrap();
+    }
+    let d2 = r.engine.decide(seed_req(prior_gib(8, 2), ladder_platform(), Mode::Enforce)).await;
+    assert_eq!(d2.mode, Mode::Recommend, "breaker must remain open (demoted to Recommend) when only unverified/cross-key runs exist");
+    assert!(d2.explanation.iter().any(|e| e.contains("per-workload breaker")), "{:?}", d2.explanation);
 }

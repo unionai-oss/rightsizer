@@ -769,7 +769,10 @@ impl Inner {
         };
         let body = match body {
             Ok(b) => b,
-            Err(e) => return all(CallError::new(EstimateError::Protocol(format!("encoding request: {e}")), false, false)),
+            Err(e) => {
+                this.breaker.record(None, Instant::now());
+                return all(CallError::new(EstimateError::Protocol(format!("encoding request: {e}")), false, false));
+            }
         };
         let mut req = this.http.post(&url).timeout(remaining).json(&body);
         if let Some(t) = token {

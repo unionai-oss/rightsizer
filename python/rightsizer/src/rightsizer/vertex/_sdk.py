@@ -14,8 +14,10 @@ import logging
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rightsizer._managed import (
+    decision_env_payload,
     filter_catalog,
     merge_catalog,
+    platform_config,
     sanitize_segment,
     sanitize_suffix,
     shape_to_prior_dict,
@@ -146,11 +148,13 @@ def size_job_spec(
                 held.append({"axis": ax, "reason": "platform", "detail": f"machine_type {machine_type!r} not in catalog"})
 
         filtered = filter_catalog(catalog, machine_type, families=families, allowed=allowed_machine_types)
-        if accel_type and int(accel_count or 0) > 0 and machine_type.startswith("n1-"):
+        if accel_type and accel_type != "ACCELERATOR_TYPE_UNSPECIFIED" and int(accel_count or 0) > 0 and machine_type.startswith("n1-"):
             filtered = [
                 s
                 for s in (
                     resolve_machine_spec(catalog, sh["name"], accel_type, int(accel_count))
+                    if sh["name"].startswith("n1-")
+                    else sh
                     for sh in filtered
                 )
                 if s is not None
@@ -187,17 +191,9 @@ def size_job_spec(
         if decision.mode is Mode.ENFORCE and decision.shape and decision.shape != machine_type:
             ms[mt_key] = decision.shape
 
-        marker = json.dumps(
-            {
-                "v": 1,
-                "decision_id": decision.id,
-                "key": decision.key,
-                "mode": decision.mode.value,
-                "applied": decision.applied.to_dict(),
-                "origin_prior": decision.prior.to_dict(),
-            }
-        )
-        _inject_env(pool, "RIGHTSIZER_DECISION", marker)
+        marker = decision_env_payload(decision.to_dict(), fallback_key=key)
+        if marker:
+            _inject_env(pool, "RIGHTSIZER_DECISION", marker)
         if store_uri:
             _inject_env(pool, "RIGHTSIZER__HISTORY__URI", store_uri)
         if self_report:
@@ -225,11 +221,12 @@ class SizedCustomJob:
     ) -> None:
         self._job = job
         self._engine = engine
-        self._project = project
-        self._principal = principal
+        vcfg = platform_config(engine, "vertex")
+        self._project = project or vcfg.get("project")
+        self._principal = principal or vcfg.get("principal")
         self._mode = mode
-        self._families = families
-        self._allowed_machine_types = allowed_machine_types
+        self._families = families if families is not None else vcfg.get("families")
+        self._allowed_machine_types = allowed_machine_types if allowed_machine_types is not None else vcfg.get("allowed_machine_types")
         self._extra_shapes = extra_shapes
         self._self_report = self_report
         self._store_uri = store_uri
@@ -257,20 +254,47 @@ class SizedCustomJob:
             elif hasattr(self._job, "_gca_resource"):
                 # google-cloud-aiplatform CustomJob stores a proto in _gca_resource.
                 res = self._job._gca_resource
+                js = getattr(res, "job_spec", None)
                 pools = []
-                for p in getattr(res.job_spec, "worker_pool_specs", []):
+                for p in getattr(js, "worker_pool_specs", []) or []:
                     ms = p.machine_spec
-                    pools.append(
-                        {
-                            "replica_count": p.replica_count,
-                            "machine_spec": {
-                                "machine_type": ms.machine_type,
-                                "accelerator_type": getattr(ms.accelerator_type, "name", str(ms.accelerator_type or "")),
-                                "accelerator_count": ms.accelerator_count,
-                            },
+                    accel_raw = getattr(ms, "accelerator_type", None)
+                    accel_name = getattr(accel_raw, "name", str(accel_raw or "")) if accel_raw else None
+                    if accel_name == "ACCELERATOR_TYPE_UNSPECIFIED":
+                        accel_name = None
+                    pool_d: Dict[str, Any] = {
+                        "replica_count": getattr(p, "replica_count", 1),
+                        "machine_spec": {
+                            "machine_type": getattr(ms, "machine_type", ""),
+                            "accelerator_type": accel_name,
+                            "accelerator_count": getattr(ms, "accelerator_count", 0),
+                            "gpu_partition_size": getattr(ms, "gpu_partition_size", None) or None,
+                            "tpu_topology": getattr(ms, "tpu_topology", None) or None,
+                        },
+                    }
+                    cs = getattr(p, "container_spec", None)
+                    if cs is not None and (getattr(cs, "image_uri", None) or getattr(cs, "command", None) or getattr(cs, "env", None)):
+                        pool_d["container_spec"] = {
+                            "image_uri": getattr(cs, "image_uri", ""),
+                            "command": list(getattr(cs, "command", []) or []),
+                            "env": [{"name": e.name, "value": e.value} for e in (getattr(cs, "env", []) or [])],
                         }
-                    )
-                raw_spec = {"worker_pool_specs": pools}
+                    ps = getattr(p, "python_package_spec", None)
+                    if ps is not None and getattr(ps, "executor_image_uri", None):
+                        pool_d["python_package_spec"] = {
+                            "executor_image_uri": getattr(ps, "executor_image_uri", ""),
+                            "env": [{"name": e.name, "value": e.value} for e in (getattr(ps, "env", []) or [])],
+                        }
+                    pools.append(pool_d)
+                sched = getattr(js, "scheduling", None)
+                sched_d: Dict[str, Any] = {}
+                if sched is not None:
+                    strat = getattr(sched, "strategy", None)
+                    if strat is not None:
+                        sched_d["strategy"] = getattr(strat, "name", str(strat))
+                    if getattr(sched, "restart_job_on_worker_restart", False):
+                        sched_d["restart_job_on_worker_restart"] = True
+                raw_spec = {"worker_pool_specs": pools, "scheduling": sched_d}
                 target_attr = "_gca_resource"
 
             if raw_spec is None:
@@ -308,6 +332,24 @@ class SizedCustomJob:
                     new_mt = upd_pool.get("machine_spec", {}).get("machine_type")
                     if new_mt:
                         proto_pool.machine_spec.machine_type = new_mt
+                    for spec_key in ("container_spec", "python_package_spec"):
+                        upd_spec = upd_pool.get(spec_key)
+                        proto_spec = getattr(proto_pool, spec_key, None)
+                        if isinstance(upd_spec, Mapping) and proto_spec is not None:
+                            if "env" in upd_spec and hasattr(proto_spec, "env"):
+                                existing_names = {getattr(e, "name", None) for e in proto_spec.env}
+                                for entry in upd_spec["env"]:
+                                    if entry["name"] not in existing_names:
+                                        try:
+                                            from google.cloud.aiplatform_v1.types import EnvVar  # type: ignore[import-untyped]
+
+                                            proto_spec.env.append(EnvVar(name=entry["name"], value=entry["value"]))
+                                        except Exception:
+                                            proto_spec.env.append(type("EnvVar", (), {"name": entry["name"], "value": entry["value"]})())
+                            if spec_key == "container_spec" and "command" in upd_spec and hasattr(proto_spec, "command"):
+                                new_cmd = list(upd_spec["command"])
+                                if new_cmd != list(proto_spec.command):
+                                    proto_spec.command[:] = new_cmd
         except Exception as e:
             # S1: never fail the user's job submission.
             log.warning("rightsizer.vertex: sizing failed; running with prior (%s)", e)

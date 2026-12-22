@@ -277,7 +277,9 @@ def import_sagemaker(
 ) -> Dict[str, int]:
     """Live boto3 importer for AWS SageMaker jobs + CloudWatch metrics."""
     if sm_client is None:
-        import boto3  # type: ignore[import-untyped]
+        from rightsizer._deps import require_extra
+
+        boto3 = require_extra("boto3", "aws", feature="AWS SageMaker live import", error_cls=RuntimeError)
 
         sm_client = boto3.client("sagemaker", region_name=region)
         cw_client = cw_client or boto3.client("cloudwatch", region_name=region)
@@ -358,7 +360,9 @@ def import_batch(
 ) -> Dict[str, int]:
     """Live boto3 importer for AWS Batch jobs."""
     if batch_client is None:
-        import boto3  # type: ignore[import-untyped]
+        from rightsizer._deps import require_extra
+
+        boto3 = require_extra("boto3", "aws", feature="AWS Batch live import", error_cls=RuntimeError)
 
         batch_client = boto3.client("batch", region_name=region)
         if not account:

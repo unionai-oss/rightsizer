@@ -419,7 +419,10 @@ async fn read_one(r: &InputRef, uri: &str, slot: &Slot, resolver: &dyn StoreReso
         InputFormat::Parquet => formats::parquet(&mut f, &path, size).await?,
         InputFormat::Npy => formats::npy(&mut f, &path, size).await?,
         InputFormat::Safetensors => formats::safetensors(&mut f, &path, size).await?,
-        InputFormat::Csv => formats::csv(&mut f, &path, size, uri.to_ascii_lowercase().ends_with(".tsv")).await?,
+        InputFormat::Csv => {
+            let clean_uri = uri.split(['?', '#']).next().unwrap_or(uri);
+            formats::csv(&mut f, &path, size, clean_uri.to_ascii_lowercase().ends_with(".tsv")).await?
+        }
         InputFormat::Jsonl => formats::jsonl(&mut f, &path, size).await?,
         InputFormat::ArrowIpc => arrow::read(&mut f, &path, size).await?,
         _ => Extracted::default(),

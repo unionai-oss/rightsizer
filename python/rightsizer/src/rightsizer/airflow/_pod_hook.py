@@ -22,7 +22,6 @@ from __future__ import annotations
 import copy
 import logging
 import os
-import re
 import threading
 import time
 from collections import OrderedDict
@@ -33,6 +32,10 @@ from rightsizer._managed import (
     GIB,
     MIB,
     decision_env_payload,
+    format_k8s_cpu,
+    format_k8s_memory,
+    parse_k8s_cpu,
+    parse_k8s_memory,
     platform_config,
     sanitize_segment,
     sanitize_suffix,
@@ -45,11 +48,9 @@ DECISION_ANNOTATION = "rightsizer.io/decision-id"
 DEFAULT_DECIDE_BUDGET_MS = 500
 MAX_MAPPED_GROUP_CACHE = 4096
 
-# Bounded, thread-safe LRU cache for dynamically mapped tasks keyed by (run_id, dag_id, task_id).
+# Bounded, thread-safe LRU cache for dynamically mapped tasks keyed by (run_id, dag_id, task_id, attempt).
 _MAPPED_CACHE_LOCK = threading.Lock()
-_MAPPED_GROUP_CACHE: "OrderedDict[Tuple[str, str, str], Dict[str, Any]]" = OrderedDict()
-
-_QTY_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)\s*$")
+_MAPPED_GROUP_CACHE: "OrderedDict[Tuple[str, str, str, int], Dict[str, Any]]" = OrderedDict()
 
 
 def clear_mapped_group_cache() -> None:
@@ -62,59 +63,6 @@ def airflow_key(deployment: str, dag_id: str, task_id: str) -> str:
     dep = sanitize_segment(deployment, "default")
     suffix = sanitize_suffix(f"{dag_id}/{task_id}", "dag/task")
     return f"airflow://{dep}/{suffix}"
-
-
-def parse_k8s_cpu(raw: Any) -> Optional[int]:
-    """Parse Kubernetes CPU quantity (e.g. ``'500m'``, ``'2'``, ``1.5``) -> millicores."""
-    if raw is None:
-        return None
-    if isinstance(raw, (int, float)):
-        return int(round(float(raw) * 1000))
-    m = _QTY_RE.match(str(raw))
-    if not m:
-        return None
-    val, unit = float(m.group(1)), m.group(2)
-    if unit == "m":
-        return int(round(val))
-    if unit == "":
-        return int(round(val * 1000))
-    return None
-
-
-def parse_k8s_memory(raw: Any) -> Optional[int]:
-    """Parse Kubernetes memory quantity (e.g. ``'4Gi'``, ``'512Mi'``, ``'4G'``) -> bytes."""
-    if raw is None:
-        return None
-    if isinstance(raw, (int, float)):
-        return int(raw)
-    m = _QTY_RE.match(str(raw))
-    if not m:
-        return None
-    val, unit = float(m.group(1)), m.group(2)
-    mult = {
-        "": 1,
-        "Ki": 1024,
-        "Mi": MIB,
-        "Gi": GIB,
-        "Ti": 1 << 40,
-        "K": 1000,
-        "k": 1000,
-        "M": 1000**2,
-        "G": 1000**3,
-        "T": 1000**4,
-    }.get(unit)
-    return int(round(val * mult)) if mult is not None else None
-
-
-def format_k8s_cpu(milli: int) -> str:
-    if milli % 1000 == 0:
-        return str(milli // 1000)
-    return f"{milli}m"
-
-
-def format_k8s_memory(mem_bytes: int) -> str:
-    mib = max(1, (int(mem_bytes) + MIB - 1) // MIB)
-    return f"{mib}Mi"
 
 
 def _get_field(obj: Any, key: str, default: Any = None) -> Any:
@@ -310,12 +258,17 @@ def pod_mutation_hook(
         eff_budget_ms = int(decide_budget_ms if decide_budget_ms is not None else (acfg.get("decide_budget_ms") or DEFAULT_DECIDE_BUDGET_MS))
         key = airflow_key(str(dep), dag_id, task_id)
 
-        # Dynamically mapped tasks share one group decision per (run_id, dag_id, task_id) (orchestrators.md §3.3).
+        # Worker-side KPO tasks have AttemptContext set by RightsizerTaskListener.
+        # Scheduler-side KubernetesExecutor pods have current_attempt() == None and NEVER claim a ladder.
+        attempt = current_attempt()
+        attempt_num = int(attempt.attempt) if attempt is not None else 1
+
+        # Dynamically mapped tasks share one group decision per (run_id, dag_id, task_id, attempt) (orchestrators.md §3.3).
         group_id: Optional[str] = None
-        cache_key: Optional[Tuple[str, str, str]] = None
+        cache_key: Optional[Tuple[str, str, str, int]] = None
         if map_index >= 0 and run_id:
             group_id = f"{run_id}/{dag_id}/{task_id}"
-            cache_key = (run_id, dag_id, task_id)
+            cache_key = (run_id, dag_id, task_id, attempt_num)
             with _MAPPED_CACHE_LOCK:
                 cached = _MAPPED_GROUP_CACHE.get(cache_key)
                 if cached is not None:
@@ -324,9 +277,6 @@ def pod_mutation_hook(
                 _apply_decision_to_pod(pod, container, cached, key, prior_mem, prior_lim_mem)
                 return pod
 
-        # Worker-side KPO tasks have AttemptContext set by RightsizerTaskListener.
-        # Scheduler-side KubernetesExecutor pods have current_attempt() == None and NEVER claim a ladder.
-        attempt = current_attempt()
         if attempt is not None and attempt.max_attempts and attempt.max_attempts > 1:
             retry_cfg: Dict[str, Any] = {
                 "same_size": 0,

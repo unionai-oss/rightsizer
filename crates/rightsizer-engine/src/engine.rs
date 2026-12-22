@@ -743,11 +743,15 @@ impl Engine {
 
     /// Shadow decisions since `since` whose measured outcomes fit (breaker recovery).
     async fn shadow_fits_since(&self, history: &[RunRecord], since_t: DateTime<Utc>, need: u32) -> u32 {
+        let allow_unverified = self.inner.config.history.allow_unverified_for_reductions;
         let mut fits = 0;
         let mut looked = 0;
         for r in history.iter().filter(|r| r.started_at > since_t && r.status == RunStatus::Succeeded) {
             if fits >= need || looked >= need * 4 {
                 break;
+            }
+            if !safety::trusted(r, allow_unverified) {
+                continue;
             }
             let (Some(id), Some(peak)) = (r.decision_id, r.memory_peak) else { continue };
             if !matches!(peak.censor, Censor::Exact | Censor::AtMost) || r.status_confidence != Confidence::Observed {
@@ -755,6 +759,7 @@ impl Engine {
             }
             looked += 1;
             if let Ok(Some(d)) = self.store().decision(id).await
+                && d.key == r.key
                 && d.mode < Mode::Enforce
                 && d.applied.requests.memory.is_none_or(|m| peak.value <= m.0 as f64)
             {
@@ -1024,9 +1029,15 @@ impl Engine {
                 let mut target = mine.applied.requests.clone();
                 if !hard(Axis::Memory) {
                     target.memory = max_opt(target.memory, group_mem.filter(|_| target.memory.is_some()));
+                    if let (Some(cur), Some(ceil)) = (target.memory, r.constraints.ceiling.memory) {
+                        target.memory = Some(cur.min(ceil));
+                    }
                 }
                 if !hard(Axis::Cpu) {
                     target.cpu = max_opt(target.cpu, group_cpu.filter(|_| target.cpu.is_some()));
+                    if let (Some(cur), Some(ceil)) = (target.cpu, r.constraints.ceiling.cpu) {
+                        target.cpu = Some(cur.min(ceil));
+                    }
                 }
                 let mut d = rep.clone();
                 d.prior = mine.prior.clone();

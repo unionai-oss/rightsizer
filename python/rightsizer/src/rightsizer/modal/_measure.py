@@ -7,6 +7,7 @@ failure. Never propagates sampler or sink errors into user code (S1).
 
 from __future__ import annotations
 
+import asyncio
 import datetime as _dt
 import functools
 import inspect
@@ -158,11 +159,17 @@ def _finalize_record(
 
 
 def _classify_exc(exc: BaseException) -> str:
+    if isinstance(exc, asyncio.CancelledError):
+        return "unknown"
     if isinstance(exc, MemoryError):
         return "oom_killed"
     msg = str(exc).lower()
-    if "cuda out of memory" in msg or "outofmemoryerror" in msg:
+    if any(tok in msg for tok in ("cuda out of memory", "gpu oom", "cublas_status_alloc_failed", "nccl out of memory")) or (
+        "outofmemoryerror" in msg and ("cuda" in msg or "gpu" in msg)
+    ):
         return "gpu_oom"
+    if "outofmemoryerror" in msg or "out of memory" in msg:
+        return "oom_killed"
     return "failed"
 
 
@@ -196,6 +203,9 @@ def measure(
                     pass
                 try:
                     return await func(*args, **kwargs)
+                except asyncio.CancelledError:
+                    status = "unknown"
+                    raise
                 except Exception as exc:
                     status = _classify_exc(exc)
                     raise

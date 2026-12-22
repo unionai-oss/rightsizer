@@ -98,7 +98,7 @@ class VLLMBackend:
         return out
 
     def generate(self, messages: list[dict], n: int = 1, **kw: Any) -> list[str]:
-        return OpenAIBackend(self.client.url, self.model, api_key=self.client.api_key).generate(messages, n, **kw)
+        return OpenAIBackend(self.client.url, self.model, api_key=self.client.api_key, timeout=self.client.timeout).generate(messages, n, **kw)
 
     def ready(self) -> bool:
         return self.client.ok("/health")

@@ -154,7 +154,7 @@ pub fn features_v1<'a>(ctx: &WorkloadContext, vocabulary: impl IntoIterator<Item
     if !params.is_empty() {
         put("inputs.log2_params".into(), log2b(params.iter().map(|&p| p as f64).sum()));
     }
-    if let Some(a) = ctx.inputs.iter().find(|i| i.shape.as_ref().is_some_and(|s| !s.is_empty())) {
+    if let Some(a) = ctx.inputs.iter().find(|i| i.format != InputFormat::Dir && i.shape.as_ref().is_some_and(|s| !s.is_empty())) {
         let s = a.shape.as_deref().unwrap_or_default();
         put("npy.log2_n".into(), log2b(s[0] as f64));
         put("npy.log2_row".into(), log2b(s[1..].iter().map(|&d| d as f64).product()));
@@ -314,5 +314,18 @@ mod tests {
         let f = features_v1(&ctx, ["tok.read_parquet"]);
         assert!(!f.contains_key("tok.read_parquet"));
         assert_eq!(f["code.present"], 0.0);
+
+        // A Dir input with shape listed before an Npy input must not shadow npy.* features.
+        let mut dir = InputMeta::blob("dir", 1 << 24);
+        dir.format = InputFormat::Dir;
+        dir.shape = Some(vec![99, 99]);
+        let mut arr2 = InputMeta::blob("arr", 1 << 20);
+        arr2.format = InputFormat::Npy;
+        arr2.shape = Some(vec![1024, 16, 16]);
+        arr2.dtype = Some("<f4".into());
+        let ctx_dir = ctx_with(vec![dir, arr2], vec![]);
+        let f_dir = features_v1(&ctx_dir, std::iter::empty::<&str>());
+        assert_eq!(f_dir["npy.log2_n"], 10.0);
+        assert_eq!(f_dir["npy.log2_row"], 8.0);
     }
 }

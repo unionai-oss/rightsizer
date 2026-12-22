@@ -494,7 +494,7 @@ class RightsizedMixin:
             try:
                 with _child_custom_context(plan.child_context):
                     out = await copy.aio(*args, **kwargs)
-            except (asyncio.CancelledError, KeyboardInterrupt):
+            except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
                 raise
             except BaseException as exc:
                 status = _safe_classify(exc)
@@ -531,7 +531,7 @@ class RightsizedMixin:
             try:
                 with _child_custom_context(plan.child_context):
                     out = copy(*args, **kwargs)
-            except KeyboardInterrupt:
+            except (KeyboardInterrupt, SystemExit):
                 raise
             except BaseException as exc:
                 status = _safe_classify(exc)
@@ -741,7 +741,9 @@ def _child_record_exists(d: Decision) -> Optional[bool]:
             except Exception:
                 continue
             rec = json.loads(fs.cat_file(p))
-            if rec.get("decision_id") == d.id and (rec.get("source") or {}).get("kind") != "self_report":
+            if rec.get("decision_id") == d.id and (
+                rec.get("memory_peak") is not None or (rec.get("source") or {}).get("kind") != "self_report"
+            ):
                 return True
         return False
     except Exception as e:

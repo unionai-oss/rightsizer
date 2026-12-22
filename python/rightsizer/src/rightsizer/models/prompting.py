@@ -149,7 +149,7 @@ _KIND_NAMES = {"f64": "double", "f32": "float", "i64": "int64", "i32": "int32",
 
 def describe_input(spec: Mapping[str, Any], size_bytes: int | None) -> str:
     """``tuner:bench/workloads.py:describe_input`` over a tuner input spec."""
-    size = _fmt_bytes(size_bytes) if size_bytes else "unknown size"
+    size = _fmt_bytes(size_bytes) if size_bytes is not None else "unknown size"
     name, fmt = spec["name"], spec["fmt"]
     if fmt == "npy":
         return f"{name}: npy, {size}, shape={tuple(spec['shape'])}, dtype={spec['dtype']}"
@@ -210,7 +210,7 @@ def describe_input_meta(i: Mapping[str, Any]) -> str:
     arrow_ipc, dir, blob, scalar, model_ref) are rendered in the same style."""
     name, fmt = i["name"], i.get("format", "blob")
     b = i.get("bytes")
-    size = _fmt_bytes(b) if b else "unknown size"
+    size = _fmt_bytes(b) if b is not None else "unknown size"
     cols = i.get("columns")
     names = (cols or {}).get("names")
     if fmt == "npy":
@@ -222,10 +222,12 @@ def describe_input_meta(i: Mapping[str, Any]) -> str:
     if fmt == "arrow_ipc":
         return f"{name}: arrow_ipc, {size}, schema=[{_schema(cols)}]"
     if fmt == "csv":
-        header = ",".join(names) if names is not None else (f"{cols['total']} columns" if cols else "unknown")
+        total = cols.get("total") if isinstance(cols, Mapping) else None
+        header = ",".join(names) if names is not None else (f"{total} columns" if total is not None else "unknown")
         return f"{name}: csv, {size}, header: {header}"
     if fmt == "jsonl":
-        keys = str(list(names)) if names is not None else (f"{cols['total']} keys" if cols else "unknown")
+        total = cols.get("total") if isinstance(cols, Mapping) else None
+        keys = str(list(names)) if names is not None else (f"{total} keys" if total is not None else "unknown")
         return f"{name}: jsonl, {size}, first record keys: {keys}"
     if fmt == "scalar":
         return f"{name}: scalar, value={_scalar_text(i.get('scalar'))}"

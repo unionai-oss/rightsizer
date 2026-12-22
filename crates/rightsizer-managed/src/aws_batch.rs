@@ -412,8 +412,8 @@ impl AwsBatchAdapter {
                     field: Some("resources.limits.memory".into()),
                 });
             }
-            let req_gpu = c.pointer("/resources/requests/nvidia.com/gpu").and_then(Value::as_str);
-            let lim_gpu = c.pointer("/resources/limits/nvidia.com/gpu").and_then(Value::as_str);
+            let req_gpu = c.pointer("/resources/requests/nvidia.com~1gpu").and_then(Value::as_str);
+            let lim_gpu = c.pointer("/resources/limits/nvidia.com~1gpu").and_then(Value::as_str);
             if let (Some(rg), Some(lg)) = (req_gpu, lim_gpu)
                 && rg != lg
             {
@@ -625,35 +625,51 @@ impl Adapter for AwsBatchAdapter {
                         .and_then(|arr| arr.get(idx))
                 {
                     let (old_req, old_lim) = parse_eks_container(c);
+                    let req_anchor = text[cursor..].find("\"requests\"").or_else(|| text[cursor..].find("requests:")).map(|o| cursor + o).unwrap_or(cursor);
+                    let lim_anchor = text[cursor..].find("\"limits\"").or_else(|| text[cursor..].find("limits:")).map(|o| cursor + o).unwrap_or(req_anchor);
+                    let mut c_edits = Vec::new();
+                    let mut max_end = cursor;
                     if let (Some(oc), Some(nc)) = (old_req.cpu, spec.requests.cpu) {
                         let old_s = c.pointer("/resources/requests/cpu").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format_vcpu_str(oc));
                         let new_s = format_vcpu_str(nc);
                         if old_s != new_s
-                            && let Some((ed, next)) = replace_scalar(&text, &["cpu"], &old_s, &new_s, cursor)
+                            && let Some((ed, next)) = replace_scalar(&text, &["cpu"], &old_s, &new_s, req_anchor)
                         {
-                            edits.push(ed);
-                            cursor = next;
+                            c_edits.push(ed);
+                            max_end = max_end.max(next);
+                            // If CPU request grows above existing CPU limit, raise limit too so validate passes.
+                            if let Some(ol) = old_lim.cpu
+                                && nc > ol
+                                && let Some(old_lim_s) = c.pointer("/resources/limits/cpu").and_then(Value::as_str)
+                                && let Some((ed_l, next_l)) = replace_scalar(&text, &["cpu"], old_lim_s, &new_s, lim_anchor)
+                            {
+                                c_edits.push(ed_l);
+                                max_end = max_end.max(next_l);
+                            }
                         }
                     }
                     if let (Some(om), Some(nm)) = (old_req.memory, spec.requests.memory) {
                         let new_s = format!("{}Mi", nm.0.div_ceil(MIB));
                         if let Some(old_req_s) = c.pointer("/resources/requests/memory").and_then(Value::as_str)
                             && old_req_s != new_s
-                            && let Some((ed, next)) = replace_scalar(&text, &["memory"], old_req_s, &new_s, cursor)
+                            && let Some((ed, next)) = replace_scalar(&text, &["memory"], old_req_s, &new_s, req_anchor)
                         {
-                            edits.push(ed);
-                            cursor = next;
+                            c_edits.push(ed);
+                            max_end = max_end.max(next);
                         }
                         if old_lim.memory.is_some()
                             && let Some(old_lim_s) = c.pointer("/resources/limits/memory").and_then(Value::as_str)
                             && old_lim_s != new_s
-                            && let Some((ed, next)) = replace_scalar(&text, &["memory"], old_lim_s, &new_s, cursor)
+                            && let Some((ed, next)) = replace_scalar(&text, &["memory"], old_lim_s, &new_s, lim_anchor)
                         {
-                            edits.push(ed);
-                            cursor = next;
+                            c_edits.push(ed);
+                            max_end = max_end.max(next);
                         }
                         let _ = om;
                     }
+                    c_edits.sort_by_key(|e| e.start);
+                    edits.extend(c_edits);
+                    cursor = max_end;
                     continue;
                 }
 

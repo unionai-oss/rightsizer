@@ -23,7 +23,7 @@ use crate::catalog::{
     default_reserved, extra_bool, extra_str, extra_u64, filter_catalog, find_shape, merge_catalog, parse_native_value, sanitize_segment, sanitize_suffix,
     setting, vertex_catalog,
 };
-use crate::edit::replace_scalar;
+use crate::edit::{find_scalar_end, replace_scalar};
 
 /// Configuration for the Vertex AI adapter (read from `[vertex]` / `AdapterEnv::settings`).
 #[derive(Clone, Debug, Default)]
@@ -520,15 +520,42 @@ impl Adapter for VertexAdapter {
             {
                 for (idx, pool) in pools.iter().enumerate() {
                     let uid = format!("worker_pool_specs[{idx}]");
-                    let Some(spec) = by_id.get(uid.as_str()) else { continue };
-                    let Some(old_mt) = get_any(pool, &["machine_spec", "machineSpec"]).and_then(|m| str_any(m, &["machine_type", "machineType"])) else {
+                    let Some(ms) = get_any(pool, &["machine_spec", "machineSpec"]) else { continue };
+                    let Some(old_mt) = str_any(ms, &["machine_type", "machineType"]) else { continue };
+                    let Some(spec) = by_id.get(uid.as_str()) else {
+                        // Advance cursor past untouched pool's machine_type so later pools with same type edit the right slot.
+                        if let Some(next) = find_scalar_end(text, &["machine_type", "machineType"], old_mt, cursor) {
+                            cursor = next;
+                        }
                         continue;
                     };
-                    if let Some(target) = pick_matching_shape(&catalog, old_mt, spec)
+                    // Resolve N1 + attachable GPU catalog when the pool attaches a GPU to an N1 machine.
+                    let pool_catalog: Vec<Shape>;
+                    let search_cat: &[Shape] = if old_mt.starts_with("n1-")
+                        && let Some(accel_str) = str_any(ms, &["accelerator_type", "acceleratorType"])
+                        && let Some(cnt) = u64_any(ms, &["accelerator_count", "acceleratorCount"]).filter(|&c| c > 0)
+                    {
+                        pool_catalog = catalog
+                            .iter()
+                            .filter_map(|s| {
+                                if s.name.starts_with("n1-") {
+                                    resolve_machine_spec(&catalog, &self.accels, &s.name, Some(accel_str), Some(cnt as u32))
+                                } else {
+                                    Some(s.clone())
+                                }
+                            })
+                            .collect();
+                        &pool_catalog
+                    } else {
+                        &catalog
+                    };
+                    if let Some(target) = pick_matching_shape(search_cat, old_mt, spec)
                         && target.name != old_mt
                         && let Some((ed, next)) = replace_scalar(text, &["machine_type", "machineType"], old_mt, &target.name, cursor)
                     {
                         edits.push(ed);
+                        cursor = next;
+                    } else if let Some(next) = find_scalar_end(text, &["machine_type", "machineType"], old_mt, cursor) {
                         cursor = next;
                     }
                 }
@@ -588,6 +615,7 @@ impl Adapter for VertexAdapter {
                 });
             }
             if let Some(allow) = &settings.allowed_machine_types
+                && !allow.is_empty()
                 && !allow.iter().any(|a| a == &mt)
             {
                 return Err(Rejection {

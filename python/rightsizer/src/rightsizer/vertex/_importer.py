@@ -14,13 +14,13 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rightsizer._managed import (
     GIB,
+    extract_decision_id,
     ingest_records,
     merge_catalog,
     parse_since,
     sanitize_segment,
     sanitize_suffix,
     shape_to_prior_dict,
-    shape_usable,
 )
 from rightsizer.vertex._catalog import resolve_machine_spec, vertex_catalog
 from rightsizer_runtime.wire import (
@@ -169,11 +169,24 @@ def record_from_vertex_job(
 
     requested = ResourceSpec.from_dict(shape_to_prior_dict(shape)) if shape is not None else None
     inv_id = str(job.get("name") or display_name).rsplit("/", 1)[-1]
+    decision_id: Optional[str] = extract_decision_id(job.get("decision_id"))
+    if decision_id is None:
+        for spec_key in ("container_spec", "containerSpec", "python_package_spec", "pythonPackageSpec"):
+            sp = pool.get(spec_key)
+            if isinstance(sp, Mapping):
+                for entry in sp.get("env") or ():
+                    if isinstance(entry, Mapping) and entry.get("name") == "RIGHTSIZER_DECISION":
+                        decision_id = extract_decision_id(entry.get("value"))
+                        if decision_id:
+                            break
+            if decision_id:
+                break
 
     return RunRecord(
         key=key,
         invocation_id=inv_id,
         attempt=1,
+        decision_id=decision_id,
         started_at=start_ts,
         requested=requested,
         status=status,

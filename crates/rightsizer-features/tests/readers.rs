@@ -309,3 +309,22 @@ async fn hash_only_does_no_io() {
     assert_eq!(store.bytes_read(), 0);
     assert_eq!(store.heads.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn safetensors_overflowing_dtype_sum_saturates_and_tsv_query_detected() {
+    // Two huge F32 tensors whose combined parameter count overflows u64 must saturate cleanly.
+    let header = serde_json::json!({
+        "a": {"dtype": "F32", "shape": [u64::MAX / 2, 2], "data_offsets": [0, 0]},
+        "b": {"dtype": "F32", "shape": [u64::MAX / 2, 2], "data_offsets": [0, 0]},
+    });
+    let hb = serde_json::to_vec(&header).unwrap();
+    let mut raw = (hb.len() as u64).to_le_bytes().to_vec();
+    raw.extend_from_slice(&hb);
+    let store = mem_store(&[("m/big.safetensors", raw), ("d/data.tsv?sig=abc#frag", b"a,1\tb,2\tc,3\n1\t2\t3\n".to_vec())]).await;
+    let r = OneStore::new(store);
+    let out = read_inputs_with(&[input("m", "mem://m/big.safetensors"), input("t", "mem://d/data.tsv?sig=abc#frag")], &r, &opts()).await;
+    assert_eq!(out[0].params, Some(u64::MAX));
+    assert_eq!(out[0].dtype.as_deref(), Some("float32"));
+    // Presigned `.tsv?sig=...` must still pick tab delimiter (3 columns, not comma-delimited 4).
+    assert_eq!(out[1].columns.as_ref().map(|c| c.total), Some(3));
+}

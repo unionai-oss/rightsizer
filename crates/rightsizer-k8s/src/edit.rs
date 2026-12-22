@@ -221,7 +221,11 @@ pub fn to_json_patch(original: &Value, ops: &[Op]) -> Result<Vec<JsonPatchOp>, E
                     continue;
                 }
                 roots.retain(|r| !r.starts_with(&root));
-                out.retain(|o| !json_op_path(o).starts_with(&pointer(&root)));
+                let root_ptr = pointer(&root);
+                out.retain(|o| {
+                    let p = json_op_path(o);
+                    !(p == root_ptr || p.starts_with(&format!("{root_ptr}/")))
+                });
                 let value = get(&patched, &root).cloned().unwrap_or(Value::Null);
                 let ptr = pointer(&root);
                 let exists = get(original, &root).is_some();
@@ -540,5 +544,17 @@ mod tests {
         let src = "base: &b {cpu: 1}\nr:\n  requests: *b\n";
         let docs = yaml::parse(src).unwrap();
         assert!(to_text_edits(src, &docs[0], &[Op::set(path!["r", "requests", "cpu"], "2")]).is_err());
+    }
+
+    #[test]
+    fn json_patch_does_not_drop_sibling_with_shared_prefix() {
+        let v = json!({"a": {"foo-bar": "old1", "foo": "old2"}});
+        let ops = vec![Op::set(path!["a", "foo-bar"], "new1"), Op::set(path!["a", "foo"], "new2")];
+        let p = to_json_patch(&v, &ops).unwrap();
+        assert_eq!(p.len(), 2, "{p:?}");
+        let mut doc = v.clone();
+        let jp: json_patch::Patch = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
+        json_patch::patch(&mut doc, &jp).unwrap();
+        assert_eq!(doc, apply(&v, &ops).unwrap());
     }
 }

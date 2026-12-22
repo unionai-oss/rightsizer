@@ -802,14 +802,15 @@ impl HistoryStore for CachedStore {
         if r == PutOutcome::Inserted
             && let Ok(mut g) = self.runs.lock()
         {
-            // Our own writes are visible to our own reads.
+            // Our own writes are visible to our own reads without inflating `e.fetched`
+            // (which would falsely tell deeper reads that all older runs are cached).
             let depth = self.opts.depth;
             g.update(&rec.key.to_string(), |e| {
                 let mut all = std::mem::take(&mut e.records);
                 all.push(rec.clone());
-                let cap = depth.max(e.fetched);
+                let cap = e.fetched.saturating_add(1).min(depth.max(e.fetched));
                 e.records = merge_runs(all, cap);
-                e.fetched = cap;
+                e.fetched = e.fetched.min(e.records.len()).max(e.fetched);
             });
         }
         Ok(r)

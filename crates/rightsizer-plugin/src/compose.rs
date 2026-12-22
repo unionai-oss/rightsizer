@@ -263,10 +263,14 @@ pub async fn decide_native(
         let g = u.group.as_ref().map(|g| format!("g:{}", g.0)).unwrap_or_else(|| format!("u:{i}"));
         let mut policy = opts.policy.clone();
         policy.mode = opts.mode.or(policy.mode);
+        let mut seed = u.seed.clone();
+        if u.distributed {
+            seed.manifest.distributed = true;
+        }
         groups.entry(g).or_default().push((
             i,
             DecideRequest {
-                context: ContextInput::Seed { key, unit: u.id.clone(), group: u.group.clone(), seed: u.seed.clone(), prior: u.prior.clone(), platform },
+                context: ContextInput::Seed { key, unit: u.id.clone(), group: u.group.clone(), seed, prior: u.prior.clone(), platform },
                 constraints: u.constraints.clone(),
                 state: state.clone(),
                 policy,

@@ -35,20 +35,35 @@ except ImportError:
     _AirflowPluginBase = object  # type: ignore[assignment,misc]
 
 
-def _hookimpl(fn: Any) -> Any:
+def _hookimpl(fn: Any = None, *, optionalhook: bool = False) -> Any:
     """Apply ``airflow.listeners.hookimpl`` when Airflow is installed."""
-    return _airflow_hookimpl(fn) if callable(_airflow_hookimpl) else fn
+    def _decorate(func: Any) -> Any:
+        if not callable(_airflow_hookimpl):
+            return func
+        if optionalhook:
+            try:
+                return _airflow_hookimpl(optionalhook=True)(func)
+            except TypeError:
+                return _airflow_hookimpl(func)
+        return _airflow_hookimpl(func)
+
+    return _decorate(fn) if fn is not None else _decorate
 
 
 class RightsizerTaskListener:
-    """Airflow TaskInstance lifecycle listener propagating ``AttemptContext``."""
+    """Airflow TaskInstance lifecycle listener propagating ``AttemptContext``.
+
+    Hook signatures intentionally omit ``session`` (removed in Airflow 3.0) and
+    ``error`` (added in Airflow 2.10/3.0) so ``pluggy`` validates them cleanly
+    across Apache Airflow 2.8–2.10 and Airflow 3.x (both ORM ``TaskInstance``
+    and Task SDK ``RuntimeTaskInstance``).
+    """
 
     @_hookimpl
     def on_task_instance_running(
         self,
         previous_state: Any,
         task_instance: Any,
-        session: Any = None,
     ) -> None:
         try:
             try_number = int(getattr(task_instance, "try_number", 1) or 1)
@@ -73,7 +88,6 @@ class RightsizerTaskListener:
         self,
         previous_state: Any,
         task_instance: Any,
-        session: Any = None,
     ) -> None:
         try:
             set_attempt_context(None)
@@ -85,8 +99,17 @@ class RightsizerTaskListener:
         self,
         previous_state: Any,
         task_instance: Any,
-        error: Any = None,
-        session: Any = None,
+    ) -> None:
+        try:
+            set_attempt_context(None)
+        except Exception:
+            pass
+
+    @_hookimpl(optionalhook=True)
+    def on_task_instance_skipped(
+        self,
+        previous_state: Any,
+        task_instance: Any,
     ) -> None:
         try:
             set_attempt_context(None)

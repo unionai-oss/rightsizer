@@ -543,7 +543,11 @@ pub fn to_run_record(j: &SacctJob, cfg: &ImportConfig) -> Option<RunRecord> {
         }
     };
     let nodes = j.nnodes.max(1);
-    let mem_limit = j.mem_per_node_mib.map(|m| m << 20).or_else(|| j.mem_per_cpu_mib.map(|m| (m << 20) * (j.cpus.div_ceil(nodes)) as u64)).filter(|m| *m > 0);
+    let mem_limit = j
+        .mem_per_node_mib
+        .and_then(|m| m.checked_mul(1 << 20))
+        .or_else(|| j.mem_per_cpu_mib.and_then(|m| m.checked_mul(1 << 20)).and_then(|b| b.checked_mul(j.cpus.div_ceil(nodes) as u64)))
+        .filter(|m| *m > 0);
     let cpus_per_node = j.cpus.div_ceil(nodes);
     let gpu = j.gpus.as_ref().map(|(t, c)| GpuShape {
         accel: t.as_deref().map(|t| cfg.accelerators.canonical(&t.to_ascii_lowercase())).unwrap_or(AcceleratorId::UnknownGpu),

@@ -118,12 +118,20 @@ pub fn parse_dstack_range(val: &Value) -> Option<DstackRange> {
             }
         }
         Value::Object(map) => {
-            let min = map.get("min").and_then(Value::as_f64).and_then(parse_pos_f64);
-            let max = map.get("max").and_then(Value::as_f64).and_then(parse_pos_f64);
+            let parse_bound = |v: &Value| -> Option<(f64, String)> {
+                if let Some(n) = v.as_f64().and_then(parse_pos_f64) {
+                    return Some((n, String::new()));
+                }
+                v.as_str().and_then(parse_num_unit)
+            };
+            let (min, min_u) = map.get("min").and_then(parse_bound).map(|(n, u)| (Some(n), u)).unwrap_or((None, String::new()));
+            let (max, max_u) = map.get("max").and_then(parse_bound).map(|(n, u)| (Some(n), u)).unwrap_or((None, String::new()));
             if min.is_none() && max.is_none() {
                 return None;
             }
-            Some(DstackRange { min, max, min_unit: String::new(), max_unit: String::new(), is_range: true })
+            let min_unit = if !min_u.is_empty() { min_u } else { max_u.clone() };
+            let max_unit = if !max_u.is_empty() { max_u } else { min_unit.clone() };
+            Some(DstackRange { min, max, min_unit, max_unit, is_range: true })
         }
         _ => None,
     }
@@ -456,8 +464,9 @@ impl Adapter for DstackAdapter {
                     if let Some(old_min_raw) = obj.get("min").and_then(raw_scalar_str) {
                         let clamped = cr.max.map_or(nc.0 as f64 / 1000.0, |mx| (nc.0 as f64 / 1000.0).min(mx));
                         let new_min_s = fmt_num(clamped);
+                        let cpu_anchor = text.find("cpu:").or_else(|| text.find("\"cpu\"")).unwrap_or(0);
                         if old_min_raw != new_min_s
-                            && let Some((ed, _)) = replace_scalar(&text, &["min"], &old_min_raw, &new_min_s, 0)
+                            && let Some((ed, _)) = replace_scalar(&text, &["min"], &old_min_raw, &new_min_s, cpu_anchor)
                         {
                             edits.push(ed);
                         }
@@ -478,8 +487,8 @@ impl Adapter for DstackAdapter {
                 if let Some(obj) = mem_raw.and_then(Value::as_object) {
                     if let Some(old_min_raw) = obj.get("min").and_then(raw_scalar_str) {
                         let clamped = mr.max_gib().map_or(new_gib, |mx| new_gib.min(mx));
-                        let new_min_s = fmt_num(from_gib(clamped, &mr.min_unit));
-                        let mem_anchor = text.find("memory:").unwrap_or(0);
+                        let new_min_s = format!("{}{}", fmt_num(from_gib(clamped, &mr.min_unit)), mr.min_unit);
+                        let mem_anchor = text.find("memory:").or_else(|| text.find("\"memory\"")).unwrap_or(0);
                         if old_min_raw != new_min_s
                             && let Some((ed, _)) = replace_scalar(&text, &["min"], &old_min_raw, &new_min_s, mem_anchor)
                         {

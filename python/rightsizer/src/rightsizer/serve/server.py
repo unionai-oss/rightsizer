@@ -31,7 +31,6 @@ import inspect
 import json
 import logging
 import threading
-import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
@@ -160,7 +159,13 @@ class Coalescer:
     def close(self) -> None:
         with self._cv:
             self._stop = True
-            self._cv.notify()
+            pending_jobs = list(self._queue)
+            self._queue.clear()
+            self._pending = 0
+            self._cv.notify_all()
+        for j in pending_jobs:
+            if not j.future.done():
+                j.future.set_exception(Unavailable("estimator server shutting down"))
 
     def _take(self) -> list[_Job]:
         with self._cv:
@@ -297,6 +302,7 @@ class EstimatorServer:
             threading.Thread(target=self._load, args=(factory,), name="rightsizer-serve-load", daemon=True).start()
         self.httpd = _Server((host, port), self._handler(), max_connections)
         self._thread: threading.Thread | None = None
+        self._started = False
 
     # lifecycle
 
@@ -336,16 +342,20 @@ class EstimatorServer:
         return f"http://{host}:{self.port}/v1"
 
     def start(self) -> EstimatorServer:
+        self._started = True
         self._thread = threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.05},
                                         name="rightsizer-serve", daemon=True)
         self._thread.start()
         return self
 
     def serve_forever(self) -> None:
+        self._started = True
         self.httpd.serve_forever()
 
     def close(self) -> None:
-        self.httpd.shutdown()
+        if self._started:
+            self.httpd.shutdown()
+            self._started = False
         self.httpd.server_close()
         if self._coalescer is not None:
             self._coalescer.close()
@@ -521,7 +531,7 @@ class EstimatorServer:
                             self.close_connection = True
                             raise BadRequest("Transfer-Encoding is not supported; send Content-Length")
                         cl = (self.headers.get("Content-Length") or "0").strip()
-                        if not cl.isdigit():
+                        if not (cl.isascii() and cl.isdigit()):
                             self.close_connection = True
                             raise BadRequest(f"invalid Content-Length {cl[:32]!r}")
                         n = int(cl)

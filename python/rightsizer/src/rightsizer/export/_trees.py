@@ -110,7 +110,10 @@ def _write(doc: dict, path: str | Path | None) -> dict:
 
 
 def _sklearn_trees(model: Any, n_features: int, where: str) -> tuple[float, list[dict]]:
-    from sklearn.ensemble import HistGradientBoostingRegressor
+    from rightsizer._deps import require_extra
+
+    ensemble = require_extra("sklearn.ensemble", "export", package="scikit-learn", feature="export_sklearn_hgb")
+    HistGradientBoostingRegressor = ensemble.HistGradientBoostingRegressor
 
     if not isinstance(model, HistGradientBoostingRegressor):
         raise ExportError(f"{where}: expected HistGradientBoostingRegressor, got {type(model).__name__}")
@@ -259,7 +262,10 @@ def export_lightgbm(
     ``feature_names`` defaults to the booster's."""
     by = _by_axis(booster_by_quantile, axis)
     if feature_names is None:
-        first = next(iter(next(iter(by.values())).values()))
+        first_qs = next((qs for qs in by.values() if qs), None)
+        if not first_qs:
+            raise ValueError("no boosters supplied to export_lightgbm")
+        first = next(iter(first_qs.values()))
         feature_names = list(getattr(first, "booster_", first).feature_name())
     tg = _targets(targets, list(by))
     axes = {}
@@ -278,7 +284,8 @@ def _eval_tree(nodes: list[dict], x: Sequence[float]) -> float:
         n = nodes[i]
         if "leaf" in n:
             return n["leaf"]
-        v = x[n["feature"]] if n["feature"] < len(x) else math.nan
+        feat = n["feature"]
+        v = x[feat] if 0 <= feat < len(x) else math.nan
         v = math.nan if v is None else float(v)
         m = n.get("missing", "nan")
         if m != "nan" and math.isnan(v):

@@ -92,8 +92,9 @@ def submit(
 
     if submit_fn is None:
         if client is None:
-            import boto3  # type: ignore[import-untyped]
+            from rightsizer._deps import require_extra
 
+            boto3 = require_extra("boto3", "aws", feature="AWS Batch submit", error_cls=RuntimeError)
             client = boto3.client("batch")
         submit_fn = lambda p: client.submit_job(**p)  # noqa: E731
 
@@ -106,6 +107,13 @@ def submit(
         co = req_params.get("containerOverrides")
         if isinstance(co, dict) and isinstance(co.get("environment"), list):
             co["environment"] = [e for e in co["environment"] if not (isinstance(e, Mapping) and e.get("name") == DECISION_ENV)]
+        eks_ov = req_params.get("eksPropertiesOverride") or req_params.get("eksProperties")
+        if isinstance(eks_ov, dict):
+            pod = eks_ov.get("podProperties")
+            if isinstance(pod, dict) and isinstance(pod.get("containers"), list):
+                for c in pod["containers"]:
+                    if isinstance(c, dict) and isinstance(c.get("env"), list):
+                        c["env"] = [e for e in c["env"] if not (isinstance(e, Mapping) and e.get("name") == DECISION_ENV)]
         if k > 1:
             req_params["jobName"] = f"{base_name}-rs{k}"
 

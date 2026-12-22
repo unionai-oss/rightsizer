@@ -332,9 +332,12 @@ def reconcile_once(envs: List[Any], *, holder: str, store: Any = None, dry_run: 
         open_keys.add("*unknown*")
     latest: Dict[str, Dict[str, Any]] = {}
     for r in deploy_records(store):
-        latest[r["task"]] = r
+        latest[r.get("key") or r["task"]] = r
     demoted = ceiling not in ("enforce",)
-    affected = [r for r in latest.values() if demoted or "*" in open_keys or r.get("key") in open_keys]
+    affected = [
+        r for r in latest.values()
+        if not r.get("restored_at") and (demoted or "*" in open_keys or r.get("key") in open_keys)
+    ]
     restored = []
     if affected:
         names = {r["task"] for r in affected}

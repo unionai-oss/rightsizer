@@ -469,9 +469,15 @@ class _Nvml:
     def _filter_visible(nv: Any, handles: List[Any]) -> List[Any]:
         """NVML ignores CUDA_VISIBLE_DEVICES; honour it (indices or UUIDs) when set."""
         vis = os.environ.get("CUDA_VISIBLE_DEVICES")
-        if vis is None or vis.strip() in ("", "all"):
+        if vis is None:
             return handles
-        want = [v.strip() for v in vis.split(",") if v.strip()]
+        stripped = vis.strip()
+        if stripped.lower() == "all":
+            return handles
+        # CUDA semantics: empty CUDA_VISIBLE_DEVICES="" (or NoDevFiles/-1) hides all GPUs.
+        if stripped == "" or stripped.lower() in ("none", "nodevfiles", "-1"):
+            return []
+        want = [v.strip() for v in stripped.split(",") if v.strip()]
         out = []
         for i, h in enumerate(handles):
             uuid = None

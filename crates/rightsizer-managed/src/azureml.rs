@@ -230,6 +230,9 @@ impl Adapter for AzureMlAdapter {
 
         if job_type == "pipeline" || doc.get("jobs").and_then(Value::as_object).is_some() {
             let jobs = doc.get("jobs").and_then(Value::as_object).ok_or_else(|| PluginError::InvalidNative("Azure ML pipeline missing jobs map".into()))?;
+            if jobs.is_empty() {
+                return Ok(Extracted { tenant, units: vec![], skip: Some(SkipReason::NoUnits) });
+            }
             let mut units = Vec::new();
             for (step_name, step_val) in jobs {
                 if has_decision_marker(step_val).is_some() {
@@ -273,9 +276,11 @@ impl Adapter for AzureMlAdapter {
                     let uid = format!("jobs.{step_name}.resources");
                     let Some(spec) = by_id.get(uid.as_str()) else { continue };
                     let Some(old_it) = step_val.pointer("/resources/instance_type").and_then(Value::as_str) else { continue };
+                    // Anchor search at the step's key in the document so BTreeMap alphabetical order never edits the wrong step.
+                    let anchor = text.find(&format!("{step_name}:")).or_else(|| text.find(&format!("\"{step_name}\""))).unwrap_or(cursor);
                     if let Some(target) = pick_matching_shape(&catalog, old_it, spec)
                         && target.name != old_it
-                        && let Some((ed, next)) = replace_scalar(text, &["instance_type"], old_it, &target.name, cursor)
+                        && let Some((ed, next)) = replace_scalar(text, &["instance_type"], old_it, &target.name, anchor)
                     {
                         edits.push(ed);
                         cursor = next;
@@ -321,6 +326,7 @@ impl Adapter for AzureMlAdapter {
                 });
             }
             if let Some(allow) = &settings.allowed_instance_types
+                && !allow.is_empty()
                 && !allow.iter().any(|a| a == &it)
             {
                 return Err(Rejection {

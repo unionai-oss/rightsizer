@@ -20,6 +20,7 @@ import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rightsizer._managed import (
+    extract_decision_id,
     find_shape,
     ingest_records,
     merge_catalog,
@@ -177,11 +178,18 @@ def record_from_databricks_run(
 
     requested = ResourceSpec.from_dict(shape_to_prior_dict(shape)) if shape is not None else None
     inv_id = str(run.get("run_id") or f"{job_name}-{int(start_ts.timestamp())}")
+    spark_env = cluster.get("spark_env_vars") if isinstance(cluster, Mapping) else None
+    decision_id = (
+        extract_decision_id(spark_env.get("RIGHTSIZER_DECISION"))
+        if isinstance(spark_env, Mapping)
+        else extract_decision_id(run.get("decision_id"))
+    )
 
     return RunRecord(
         key=key,
         invocation_id=inv_id,
         attempt=int(run.get("attempt_number") or 0) + 1,
+        decision_id=decision_id,
         started_at=start_ts,
         requested=requested,
         status=status,
@@ -198,7 +206,7 @@ def record_from_databricks_run(
 def import_databricks_runs(
     *,
     warehouse_id: Optional[str] = None,
-    workspace: str = "default",
+    workspace: Optional[str] = None,
     run_as: str = "default",
     cloud: Optional[str] = None,
     since: str = "30d",
@@ -218,7 +226,7 @@ def import_databricks_runs(
     cutoff = utcnow() - parse_since(since)
     cutoff_ms = int(cutoff.timestamp() * 1000)
     cat = merge_catalog(databricks_catalog(cloud), extra_shapes or ())
-    ws = workspace or (w.config.host or "default").replace("https://", "").replace("http://", "").strip("/")
+    ws = workspace or (w.config.host or "default").replace("https://", "").replace("http://", "").strip("/") or "default"
 
     timeline_by_cluster: Dict[str, List[Dict[str, Any]]] = {}
     if warehouse_id:
@@ -241,15 +249,34 @@ def import_databricks_runs(
     records: List[RunRecord] = []
     for run in w.jobs.list_runs(completed_only=True, start_time_from=cutoff_ms):
         rdict = run.as_dict() if hasattr(run, "as_dict") else {}
-        cid = (rdict.get("cluster_instance") or {}).get("cluster_id") or ""
-        records.append(
-            record_from_databricks_run(
-                rdict,
-                workspace=ws,
-                run_as=run_as,
-                node_timeline_rows=timeline_by_cluster.get(str(cid)),
-                cloud=cloud,
-                catalog=cat,
+        tasks = rdict.get("tasks")
+        if isinstance(tasks, list) and tasks:
+            for t in tasks:
+                if not isinstance(t, Mapping):
+                    continue
+                merged = dict(rdict)
+                merged.update(t)
+                cid = (merged.get("cluster_instance") or {}).get("cluster_id") or ""
+                records.append(
+                    record_from_databricks_run(
+                        merged,
+                        workspace=ws,
+                        run_as=run_as,
+                        node_timeline_rows=timeline_by_cluster.get(str(cid)),
+                        cloud=cloud,
+                        catalog=cat,
+                    )
+                )
+        else:
+            cid = (rdict.get("cluster_instance") or {}).get("cluster_id") or ""
+            records.append(
+                record_from_databricks_run(
+                    rdict,
+                    workspace=ws,
+                    run_as=run_as,
+                    node_timeline_rows=timeline_by_cluster.get(str(cid)),
+                    cloud=cloud,
+                    catalog=cat,
+                )
             )
-        )
     return ingest_records(records, engine=engine, store_uri=store_uri)

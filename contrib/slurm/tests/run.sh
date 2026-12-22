@@ -10,7 +10,7 @@ for lua in luajit lua lua5.1 lua5.2 lua5.3 lua5.4; do
   for t in test_*.lua; do "$lua" "$t" || rc=1; done; ran=1
 done
 if command -v docker >/dev/null 2>&1 && docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  docker run --rm --entrypoint bash -v "$(cd .. && pwd)":/w -w /w/tests "$IMAGE" \
+  docker run --rm --entrypoint bash -v "$(cd ../../.. && pwd)":/repo -w /repo/contrib/slurm/tests "$IMAGE" \
     -c 'for t in test_*.lua; do lua "$t" || exit 1; done' || rc=1; ran=1
 fi
 [[ $ran == 1 ]] || { echo "no Lua interpreter found" >&2; exit 2; }

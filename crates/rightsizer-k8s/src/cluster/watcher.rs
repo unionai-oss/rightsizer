@@ -567,7 +567,7 @@ impl Watcher {
         let top_uid = top.pointer("/metadata/uid").and_then(Value::as_str).unwrap_or(pod_uid).to_string();
         let invocation_id = top_ann.get(INVOCATION_ANNOTATION).cloned().unwrap_or(top_uid.clone());
         let attempt = match top_ann.get(ATTEMPT_ANNOTATION).and_then(|a| a.parse::<u32>().ok()) {
-            Some(a) => a + t.restart,
+            Some(a) => attempt_number(a, t.restart),
             None => attempt_number(self.attempt_of(pod, &top, &ns).await, t.restart),
         };
         // Already recorded (a new leader re-lists every terminated pod): the

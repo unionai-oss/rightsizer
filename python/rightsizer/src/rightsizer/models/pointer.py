@@ -253,16 +253,28 @@ class PointerModel:
 
         t0 = time.monotonic()
         # Contexts from different clients share a batch: one that cannot be rendered
-        # fails its own slot only (and its message quotes no context values).
+        # or prepared fails its own slot only (and its message quotes no context values).
         out: list = [None] * len(contexts)
-        msgs, at = [], []
+        use_prepare = hasattr(self, "tokenizer") and "probabilities_batch" not in self.__dict__
+        msgs, prepared, at = [], [], []
         for i, c in enumerate(contexts):
             try:
-                msgs.append(prompting.messages_from_context(c, **self.prompt_options))
+                m = prompting.messages_from_context(c, **self.prompt_options)
+                if use_prepare:
+                    prepared.append(self.prepare(m))
+                else:
+                    msgs.append(m)
                 at.append(i)
             except Exception as e:  # noqa: BLE001
                 out[i] = _unrenderable(e)
-        probs = self.probabilities_batch(msgs) if msgs else []
+        if use_prepare:
+            probs = []
+            if prepared:
+                temps = self.release.config["temperatures"]
+                for zs in self._logits(prepared):
+                    probs.append({k: softmax_t(z, t).tolist() for k, z, t in zip(self.release.keys, zs, temps)})
+        else:
+            probs = self.probabilities_batch(msgs) if msgs else []
         ms = int(math.ceil((time.monotonic() - t0) * 1000 / max(1, len(contexts))))
         for i, p in zip(at, probs):
             c = contexts[i]

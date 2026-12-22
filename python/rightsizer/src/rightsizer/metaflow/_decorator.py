@@ -190,6 +190,7 @@ class RightsizeStepDecorator(_step_decorator_base()):
         self._sampler: Optional[_TaskSampler] = None
         self._task_t0: float = 0.0
         self._task_started: Optional[_dt.datetime] = None
+        self._task_inv_id: Optional[str] = None
         self.last_decision: Optional[Dict[str, Any]] = None
 
     def __call__(self, func: Callable[..., Any]) -> Callable[..., Any]:
@@ -218,16 +219,16 @@ class RightsizeStepDecorator(_step_decorator_base()):
         self,
         flow: Any,
         graph: Any,
-        step: str,
-        decos: Sequence[Any],
+        step_name: str,
+        decorators: Sequence[Any],
         environment: Any = None,
         flow_datastore: Any = None,
         logger: Any = None,
     ) -> None:
         """Snapshot ``@resources`` & compute decorator attributes before any attempt mutates them."""
         self._flow_name = getattr(flow, "name", None) or type(flow).__name__
-        self._step_name = step
-        self._decos = list(decos)
+        self._step_name = step_name
+        self._decos = list(decorators)
         self._snapshots = {}
         for d in self._decos:
             if getattr(d, "name", None) in ("resources", "kubernetes", "batch"):
@@ -441,7 +442,7 @@ class RightsizeStepDecorator(_step_decorator_base()):
                             d.attributes["memory"] = new_mem_mib
 
                 cmd_opts = getattr(cli_args, "command_options", None)
-                if isinstance(cmd_opts, dict):
+                if isinstance(cmd_opts, dict) and backend in ("kubernetes", "batch"):
                     if new_cpu_val is not None:
                         cmd_opts["cpu"] = new_cpu_val
                     if new_mem_mib is not None:
@@ -471,6 +472,8 @@ class RightsizeStepDecorator(_step_decorator_base()):
         inputs: Any = None,
     ) -> None:
         """Start the in-task RSS sampler before user step code runs."""
+        if run_id or task_id:
+            self._task_inv_id = f"{run_id}/{task_id}" if (run_id and task_id) else str(task_id or run_id)
         if not parse_bool(self.attributes.get("sampler"), True):
             return
         try:
@@ -491,7 +494,8 @@ class RightsizeStepDecorator(_step_decorator_base()):
         graph: Any = None,
         is_task_ok: bool = True,
         retry_count: int = 0,
-        max_retries: int = 0,
+        max_user_code_retries: int = 0,
+        **_kwargs: Any,
     ) -> Optional[Dict[str, Any]]:
         """Stop the in-task sampler and emit/persist a ``RunRecord``."""
         try:
@@ -507,7 +511,7 @@ class RightsizeStepDecorator(_step_decorator_base()):
             rec: Dict[str, Any] = {
                 "v": 1,
                 "key": metaflow_key(str(ns), flow_name, step_name),
-                "invocation_id": os.environ.get("METAFLOW_TASK_ID") or str(uuid.uuid4()),
+                "invocation_id": self._task_inv_id or os.environ.get("METAFLOW_TASK_ID") or str(uuid.uuid4()),
                 "attempt": int(retry_count) + 1,
                 "decision_id": extract_decision_id(os.environ.get(DECISION_ENV)),
                 "started_at": started.isoformat().replace("+00:00", "Z"),

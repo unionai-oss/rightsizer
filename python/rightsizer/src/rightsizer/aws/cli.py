@@ -23,7 +23,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_imp.add_argument("--service", choices=("all", "sagemaker", "batch"), default="all")
     p_imp.add_argument("--since", default="30d")
     p_imp.add_argument("--region", default=None)
-    p_imp.add_argument("--account", default="default")
+    p_imp.add_argument("--account", default=None)
     p_imp.add_argument("--role", default="default")
     p_imp.add_argument("--queue", action="append", default=[])
     p_imp.add_argument("--from-json", default=None, help="Offline JSON file containing job descriptions")
@@ -60,9 +60,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             metrics = raw.get("metrics") if isinstance(raw, dict) else None
             recs = []
             if args.service in ("all", "sagemaker"):
-                recs.extend(import_sagemaker_jobs(jobs, metrics_by_job=metrics, account=args.account, role=args.role))
+                recs.extend(import_sagemaker_jobs(jobs, metrics_by_job=metrics, account=args.account or "default", role=args.role))
             if args.service in ("all", "batch"):
-                recs.extend(import_batch_jobs(jobs, metrics_by_job=metrics, account=args.account, role=args.role))
+                recs.extend(import_batch_jobs(jobs, metrics_by_job=metrics, account=args.account or "default", role=args.role))
             summary = ingest_records(recs, store_uri=args.store)
             print(json.dumps(summary))
             return 0

@@ -85,13 +85,27 @@ fn match_value_in_span(text: &str, span_start: usize, span: &str, old_val: &str,
     None
 }
 
+/// Find the end byte offset of a matching scalar value for `key` starting from
+/// `start_offset`, without building an edit (used to advance cursors past
+/// untouched units).
+pub fn find_scalar_end(text: &str, keys: &[&str], val: &str, start_offset: usize) -> Option<usize> {
+    find_scalar(text, keys, val, "", start_offset).map(|(_, end)| end)
+}
+
 /// Find a scalar value for `key` (YAML `key: value` / `- key: value`, JSON
 /// `"key": "value"`, or escaped embedded JSON `\"key\":\"value\"`) matching
 /// `old_val` and build a minimal [`TextEdit`] replacing `old_val` with
 /// `new_val`. Searches from `start_offset` so repeated units in one document
 /// can be edited in order.
 pub fn replace_scalar(text: &str, keys: &[&str], old_val: &str, new_val: &str, start_offset: usize) -> Option<(TextEdit, usize)> {
-    if old_val.is_empty() || old_val == new_val || start_offset >= text.len() || !text.is_char_boundary(start_offset) {
+    if old_val.is_empty() || old_val == new_val {
+        return None;
+    }
+    find_scalar(text, keys, old_val, new_val, start_offset)
+}
+
+fn find_scalar(text: &str, keys: &[&str], old_val: &str, new_val: &str, start_offset: usize) -> Option<(TextEdit, usize)> {
+    if old_val.is_empty() || start_offset >= text.len() || !text.is_char_boundary(start_offset) {
         return None;
     }
     let slice = &text[start_offset..];

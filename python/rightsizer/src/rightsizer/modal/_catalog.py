@@ -35,6 +35,7 @@ _GPU_TO_CANON = {
     "T4-16G": "T4-16G",
     "L4": "L4-24G",
     "L4-24G": "L4-24G",
+    "A10": "A10G-24G",
     "A10G": "A10G-24G",
     "A10G-24G": "A10G-24G",
     "L40S": "L40S-48G",
@@ -91,8 +92,10 @@ def parse_modal_gpu(gpu: Any) -> Tuple[Optional[str], int, bool]:
         return accel, cnt, len(gpu) > 1
     if isinstance(gpu, str):
         parts = gpu.split(":")
-        name = parts[0].strip().upper()
-        count = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
+        # Modal 1.x exact-GPU syntax appends '!' (e.g. "H100!" to disable H200 auto-upgrade).
+        name = parts[0].strip().rstrip("!").upper()
+        count_part = parts[1].strip().rstrip("!") if len(parts) > 1 else ""
+        count = int(count_part) if count_part.isdigit() and int(count_part) > 0 else 1
         return _GPU_TO_CANON.get(name, "unknown-gpu"), count, False
     # Handle modal.gpu.* object duck-typing
     cls_name = type(gpu).__name__.upper()

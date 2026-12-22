@@ -101,8 +101,17 @@ pub enum PolicyRule {
         #[serde(rename = "maxValue", default)]
         max_value: Option<f64>,
     },
+    /// Regular expression constraint (Databricks cluster policy `"regex"` rule).
+    Regex {
+        /// Regex pattern string.
+        #[serde(default)]
+        pattern: String,
+    },
     /// No constraint.
     Unlimited {},
+    /// Any future / unknown Databricks policy rule type (preserved without disabling the policy).
+    #[serde(other)]
+    Other,
 }
 
 impl ClusterPolicy {
@@ -146,7 +155,16 @@ impl ClusterPolicy {
                     });
                 }
             }
-            PolicyRule::Range { .. } | PolicyRule::Unlimited {} => {}
+            PolicyRule::Regex { pattern } => {
+                if !pattern.is_empty() && !regex_matches(pattern, node_type) {
+                    return Err(Rejection {
+                        reason: "cluster_policy".into(),
+                        detail: Some(format!("{node_type:?} does not match cluster policy {field} regex {pattern:?}")),
+                        field: Some(field.into()),
+                    });
+                }
+            }
+            PolicyRule::Range { .. } | PolicyRule::Unlimited {} | PolicyRule::Other => {}
         }
         Ok(())
     }
@@ -534,6 +552,7 @@ impl Adapter for DatabricksAdapter {
                 });
             }
             if let Some(allow) = &settings.allowed_node_types
+                && !allow.is_empty()
                 && !allow.iter().any(|a| a == &nt)
             {
                 return Err(Rejection {
@@ -542,7 +561,9 @@ impl Adapter for DatabricksAdapter {
                     field: Some("node_type_id".into()),
                 });
             }
-            if let Some(policy) = &settings.cluster_policy {
+            if let Some(policy) = &settings.cluster_policy
+                && !nt.starts_with("GPU_")
+            {
                 policy.check_node_type("node_type_id", &nt)?;
             }
         }
@@ -580,4 +601,250 @@ impl PlatformModel for DatabricksAdapter {
     fn accelerators(&self) -> &AcceleratorMap {
         &self.accels
     }
+}
+
+/// Zero-dependency linear-time full-string regex matcher for Databricks cluster
+/// policy `"regex"` rules (Databricks evaluates policies with Java `String.matches`,
+/// i.e. full-string match). Supports `^`, `$`, `.`, `*`, `+`, `?`, `|`, `(...)`,
+/// `[...]` / `[^...]`, `\d`/`\w`/`\s`, and escaped literals; malformed patterns
+/// fail closed (`false`).
+fn regex_matches(pattern: &str, text: &str) -> bool {
+    #[derive(Clone)]
+    enum Inst {
+        Lit(char),
+        Any,
+        Class { neg: bool, ranges: Vec<(char, char)> },
+        Split(usize, usize),
+        Jmp(usize),
+        Match,
+    }
+
+    fn parse_class(chars: &[char], i: &mut usize) -> Option<Inst> {
+        let mut neg = false;
+        if *i < chars.len() && chars[*i] == '^' {
+            neg = true;
+            *i += 1;
+        }
+        let mut ranges = Vec::new();
+        while *i < chars.len() && chars[*i] != ']' {
+            let c = if chars[*i] == '\\' && *i + 1 < chars.len() {
+                *i += 2;
+                chars[*i - 1]
+            } else {
+                let c = chars[*i];
+                *i += 1;
+                c
+            };
+            if *i + 1 < chars.len() && chars[*i] == '-' && chars[*i + 1] != ']' {
+                *i += 1;
+                let end = if chars[*i] == '\\' && *i + 1 < chars.len() {
+                    *i += 2;
+                    chars[*i - 1]
+                } else {
+                    let e = chars[*i];
+                    *i += 1;
+                    e
+                };
+                ranges.push((c, end));
+            } else {
+                ranges.push((c, c));
+            }
+        }
+        if *i >= chars.len() || chars[*i] != ']' {
+            return None;
+        }
+        *i += 1;
+        Some(Inst::Class { neg, ranges })
+    }
+
+    fn compile_alt(chars: &[char], i: &mut usize, out: &mut Vec<Inst>) -> Option<()> {
+        let mut branches = Vec::new();
+        loop {
+            let mut branch = Vec::new();
+            compile_seq(chars, i, &mut branch)?;
+            branches.push(branch);
+            if *i < chars.len() && chars[*i] == '|' {
+                *i += 1;
+            } else {
+                break;
+            }
+        }
+        if branches.len() == 1 {
+            out.extend(branches.pop().unwrap());
+            return Some(());
+        }
+        let mut end_jmps = Vec::new();
+        for (idx, b) in branches.into_iter().enumerate() {
+            let is_last = idx == 0;
+            let _ = is_last;
+            // Emit Split to this branch vs next.
+            let split_idx = out.len();
+            out.push(Inst::Split(split_idx + 1, 0));
+            let base = out.len();
+            append_shifted(out, b, base);
+            let jmp_idx = out.len();
+            out.push(Inst::Jmp(0));
+            end_jmps.push((split_idx, jmp_idx));
+        }
+        let end = out.len();
+        for w in 0..end_jmps.len() {
+            let (sp, jmp) = end_jmps[w];
+            let next_target = if w + 1 < end_jmps.len() { end_jmps[w + 1].0 } else { end };
+            if w + 1 == end_jmps.len() {
+                // Last branch doesn't need to split to `end` (which would skip the branch).
+                out[sp] = Inst::Jmp(sp + 1);
+            } else {
+                out[sp] = Inst::Split(sp + 1, next_target);
+            }
+            out[jmp] = Inst::Jmp(end);
+        }
+        Some(())
+    }
+
+    fn append_shifted(out: &mut Vec<Inst>, frag: Vec<Inst>, offset: usize) {
+        for inst in frag {
+            out.push(match inst {
+                Inst::Split(a, b) => Inst::Split(a + offset, b + offset),
+                Inst::Jmp(a) => Inst::Jmp(a + offset),
+                other => other,
+            });
+        }
+    }
+
+    fn compile_seq(chars: &[char], i: &mut usize, out: &mut Vec<Inst>) -> Option<()> {
+        while *i < chars.len() && chars[*i] != '|' && chars[*i] != ')' {
+            let mut atom = Vec::new();
+            match chars[*i] {
+                '^' | '$' => {
+                    *i += 1;
+                    continue;
+                }
+                '.' => {
+                    *i += 1;
+                    atom.push(Inst::Any);
+                }
+                '\\' => {
+                    *i += 1;
+                    if *i >= chars.len() {
+                        return None;
+                    }
+                    let c = chars[*i];
+                    *i += 1;
+                    atom.push(match c {
+                        'd' => Inst::Class { neg: false, ranges: vec![('0', '9')] },
+                        'w' => Inst::Class { neg: false, ranges: vec![('a', 'z'), ('A', 'Z'), ('0', '9'), ('_', '_')] },
+                        's' => Inst::Class { neg: false, ranges: vec![(' ', ' '), ('\t', '\t'), ('\n', '\n'), ('\r', '\r')] },
+                        other => Inst::Lit(other),
+                    });
+                }
+                '[' => {
+                    *i += 1;
+                    atom.push(parse_class(chars, i)?);
+                }
+                '(' => {
+                    *i += 1;
+                    if *i + 1 < chars.len() && chars[*i] == '?' && chars[*i + 1] == ':' {
+                        *i += 2;
+                    }
+                    compile_alt(chars, i, &mut atom)?;
+                    if *i >= chars.len() || chars[*i] != ')' {
+                        return None;
+                    }
+                    *i += 1;
+                }
+                '*' | '+' | '?' => return None,
+                c => {
+                    *i += 1;
+                    atom.push(Inst::Lit(c));
+                }
+            }
+            if *i < chars.len() {
+                match chars[*i] {
+                    '*' => {
+                        *i += 1;
+                        let start = out.len();
+                        let len = atom.len();
+                        out.push(Inst::Split(start + 1, start + len + 2));
+                        append_shifted(out, atom, start + 1);
+                        out.push(Inst::Jmp(start));
+                    }
+                    '+' => {
+                        *i += 1;
+                        let start = out.len();
+                        let len = atom.len();
+                        append_shifted(out, atom, start);
+                        out.push(Inst::Split(start, start + len + 1));
+                    }
+                    '?' => {
+                        *i += 1;
+                        let start = out.len();
+                        let len = atom.len();
+                        out.push(Inst::Split(start + 1, start + len + 1));
+                        append_shifted(out, atom, start + 1);
+                    }
+                    _ => {
+                        let base = out.len();
+                        append_shifted(out, atom, base);
+                    }
+                }
+            } else {
+                let base = out.len();
+                append_shifted(out, atom, base);
+            }
+        }
+        Some(())
+    }
+
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut i = 0;
+    let mut prog = Vec::new();
+    if compile_alt(&chars, &mut i, &mut prog).is_none() || i != chars.len() {
+        return false;
+    }
+    prog.push(Inst::Match);
+
+    let add_state = |prog: &[Inst], pc: usize, states: &mut Vec<usize>, seen: &mut Vec<bool>| {
+        let mut stack = vec![pc];
+        while let Some(p) = stack.pop() {
+            if p >= prog.len() || seen[p] {
+                continue;
+            }
+            seen[p] = true;
+            match prog[p] {
+                Inst::Split(a, b) => {
+                    stack.push(b);
+                    stack.push(a);
+                }
+                Inst::Jmp(a) => stack.push(a),
+                _ => states.push(p),
+            }
+        }
+    };
+
+    let mut cur = Vec::new();
+    let mut seen = vec![false; prog.len()];
+    add_state(&prog, 0, &mut cur, &mut seen);
+    for ch in text.chars() {
+        let mut next = Vec::new();
+        seen.fill(false);
+        for &pc in &cur {
+            let matched = match &prog[pc] {
+                Inst::Lit(c) => *c == ch,
+                Inst::Any => ch != '\n',
+                Inst::Class { neg, ranges } => {
+                    let hit = ranges.iter().any(|&(lo, hi)| ch >= lo && ch <= hi);
+                    if *neg { !hit } else { hit }
+                }
+                _ => false,
+            };
+            if matched {
+                add_state(&prog, pc + 1, &mut next, &mut seen);
+            }
+        }
+        cur = next;
+        if cur.is_empty() {
+            return false;
+        }
+    }
+    cur.iter().any(|&pc| matches!(prog[pc], Inst::Match))
 }

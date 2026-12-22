@@ -10,7 +10,10 @@ description = "Metaflow extension providing the @rightsize step decorator (metaf
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-dependencies = ["rightsizer==0.2.0"]
+dependencies = ["rightsizer==0.2.0", "metaflow>=2.12,<3"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: POSIX :: Linux",

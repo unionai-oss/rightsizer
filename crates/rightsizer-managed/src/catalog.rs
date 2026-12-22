@@ -413,7 +413,8 @@ pub fn aws_fargate_combos() -> Vec<rightsizer_core::Combo> {
         Combo { cpu: MilliCpu(4000), memory: range_gib(8, 30, 1) },
         Combo { cpu: MilliCpu(8000), memory: range_gib(16, 60, 4) },
         Combo { cpu: MilliCpu(16000), memory: range_gib(32, 120, 8) },
-        Combo { cpu: MilliCpu(32000), memory: range_gib(64, 240, 16) },
+        // AWS Batch on Fargate 32 vCPU supports only 60 GiB, 120 GiB, and 244 GiB.
+        Combo { cpu: MilliCpu(32000), memory: vec![mib(61440), mib(122880), mib(249856)] },
     ]
 }
 
