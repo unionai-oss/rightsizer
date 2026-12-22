@@ -143,10 +143,14 @@ class RightsizedRemoteFunction(RemoteFunction):
 
     def _remote(self, args: Any = None, kwargs: Any = None, serialized_runtime_env_info: Optional[str] = None,
                 **task_options: Any) -> Any:
+        from .._errors import CONTROL_FLOW
+
         sized = None
         try:
             sized = self._rs_decide(args, kwargs, task_options)
-        except Exception as e:  # S1
+        except CONTROL_FLOW:
+            raise
+        except BaseException as e:  # S1 (incl. pyo3 PanicException)
             log.warning("rightsizer.ray: sizing failed, call unchanged (S1): %s", e)
         if sized is not None:
             task_options = sized[0]

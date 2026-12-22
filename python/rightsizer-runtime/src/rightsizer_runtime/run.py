@@ -204,7 +204,7 @@ def run_command(
             scope = None
 
     started_at = utcnow()
-    proc = subprocess.Popen(list(cmd))
+    proc = subprocess.Popen(list(cmd), env=env if environ is not None else None)
 
     # Forward termination signals to the child process cleanly.
     prev_handlers: dict[int, Any] = {}
@@ -251,8 +251,7 @@ def run_command(
                 attempt=attempt,
                 decision_id=decision.decision_id if decision is not None else None,
                 started_at=result.started_at if result is not None else started_at,
-                requested=decision.applied if decision is not None else None,
-                origin_prior=decision.origin_prior if decision is not None else None,
+                requested=decision.requested if decision is not None else None,
                 status=status,
                 status_confidence=conf,
                 memory_peak=result.memory_peak if result is not None else None,
@@ -261,7 +260,7 @@ def run_command(
                 cpu_throttled_frac=result.cpu_throttled_frac if result is not None else None,
                 gpu_memory_peak=result.gpu_memory_peak if result is not None else None,
                 gpu_util_mean=result.gpu_util_mean if result is not None else None,
-                t_peak_frac=result.t_peak_frac if result is not None else None,
+                t_peak_frac=result.t_peak_frac if (result is not None and result.memory_peak is not None) else None,
                 duration_s=result.duration_s if result is not None else None,
                 source=OutcomeSource.self_report(),
                 trust=Trust.UNVERIFIED,

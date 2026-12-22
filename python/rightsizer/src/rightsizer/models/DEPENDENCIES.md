@@ -12,25 +12,25 @@ imported inside the functions that use them.
 [project.optional-dependencies]
 # rightsizer serve with --backend vllm | sglang | openai: NumPy heads, no torch
 serve = [
-  "numpy>=1.26",
-  "safetensors>=0.6",          # decision_head.safetensors (safetensors.numpy); adapter re-layout
-  "huggingface_hub>=1.1,<2",   # snapshot_download of releases and tokenizer files
-  "tokenizers>=0.22",          # the base model's tokenizer.json (ids + offsets)
-  "jinja2>=3.1",               # the chat template (enable_thinking=False), as transformers renders it
+  "numpy>=1.26,<3",
+  "safetensors>=0.6,<1",       # decision_head.safetensors (safetensors.numpy); adapter re-layout
+  "huggingface_hub>=1.1,<3",   # snapshot_download of releases and tokenizer files
+  "tokenizers>=0.22,<1",       # the base model's tokenizer.json (ids + offsets)
+  "jinja2>=3.1,<4",            # the chat template (enable_thinking=False), as transformers renders it
 ]
 # the in-process reference backend (--backend transformers), rightsizer models merge
 torch = [
   "rightsizer[serve]",
-  "torch>=2.4",
-  "transformers>=4.51",        # Qwen3; tested with 5.23.0
-  "peft>=0.15",                # tested with 0.21.3
+  "torch>=2.4,<3",
+  "transformers>=4.51,<6",     # Qwen3; supports both torch_dtype= (4.51-4.55) and dtype= (4.56+/5.x)
+  "peft>=0.15,<1",             # tested with 0.22.0
 ]
 # rightsizer models convert (unionai/rightsize-trees)
 trees = [
-  "numpy>=1.26",
-  "scikit-learn>=1.5",         # tested with 1.9.1; the skops file holds HistGradientBoosting* models
-  "skops>=0.13",               # tested with 0.16.0
-  "huggingface_hub>=1.1,<2",
+  "numpy>=1.26,<3",
+  "scikit-learn>=1.5,<2",      # tested with 1.9.1; the skops file holds HistGradientBoosting* models
+  "skops>=0.13,<1",            # tested with 0.16.0
+  "huggingface_hub>=1.1,<3",
 ]
 ```
 

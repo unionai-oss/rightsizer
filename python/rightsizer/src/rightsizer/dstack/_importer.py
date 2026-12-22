@@ -117,6 +117,12 @@ def import_dstack_runs(
             req_dict["cpu"] = int(round(float(req_cpu) * 1000))
         if req_mem_bytes is not None:
             req_dict["memory"] = req_mem_bytes
+        if r.get("gpu") is not None:
+            from ._plugin import _parse_dstack_gpu
+
+            gpu_spec, _ = _parse_dstack_gpu(r.get("gpu"))
+            if gpu_spec is not None:
+                req_dict["gpu"] = gpu_spec
 
         ws_peak = r.get("memory_working_set_bytes")
         status, confidence = classify_dstack_termination(

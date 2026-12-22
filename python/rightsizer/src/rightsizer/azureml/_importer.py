@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rightsizer._managed import (
     MIB,
+    extract_decision_id,
     find_shape,
     ingest_records,
     merge_catalog,
@@ -158,11 +159,18 @@ def record_from_azureml_job(
 
     requested = ResourceSpec.from_dict(shape_to_prior_dict(shape)) if shape is not None else None
     inv_id = str(job.get("name") or exp)
+    env_vars = job.get("environment_variables")
+    decision_id = (
+        extract_decision_id(env_vars.get("RIGHTSIZER_DECISION"))
+        if isinstance(env_vars, Mapping)
+        else extract_decision_id(job.get("decision_id"))
+    )
 
     return RunRecord(
         key=key,
         invocation_id=inv_id,
         attempt=1,
+        decision_id=decision_id,
         started_at=start_ts,
         requested=requested,
         status=status,
@@ -178,11 +186,73 @@ def record_from_azureml_job(
     )
 
 
+def _open_azure_metrics_client(cred: Any, ml: Any, workspace: str, location: Optional[str]) -> Tuple[str, Any, Any]:
+    """Open Azure Monitor metrics client, preferring ``azure-monitor-querymetrics`` (>=1.0)
+    with fallback to legacy ``azure-monitor-query`` (<2.0)."""
+    try:
+        from azure.monitor.querymetrics import MetricAggregationType, MetricsClient  # type: ignore[import-untyped]
+
+        loc = location
+        if not loc:
+            try:
+                loc = getattr(ml.workspaces.get(workspace), "location", None)
+            except Exception:
+                loc = None
+        endpoint = f"https://{(loc or 'eastus').replace(' ', '').lower()}.metrics.monitor.azure.com"
+        return "querymetrics", MetricsClient(endpoint, cred), MetricAggregationType
+    except ImportError:
+        pass
+    try:
+        from azure.monitor.query import MetricAggregationType, MetricsQueryClient  # type: ignore[import-untyped]
+
+        return "legacy", MetricsQueryClient(cred), MetricAggregationType
+    except ImportError as e:
+        raise RuntimeError(
+            "Azure ML live import requires azure-monitor-querymetrics>=1.0 (or legacy azure-monitor-query<2): "
+            "pip install 'rightsizer[azureml]'"
+        ) from e
+
+
+def _query_azure_metrics(
+    client_kind: str,
+    mon: Any,
+    agg_enum: Any,
+    ws_uri: str,
+    metric_names: Sequence[str],
+    timespan: Tuple[_dt.datetime, _dt.datetime],
+    odata_filter: str,
+) -> List[Any]:
+    if client_kind == "querymetrics":
+        results = mon.query_resources(
+            resource_ids=[ws_uri],
+            metric_namespace="Microsoft.MachineLearningServices/workspaces",
+            metric_names=list(metric_names),
+            timespan=timespan,
+            granularity=_dt.timedelta(minutes=1),
+            aggregations=[agg_enum.MAXIMUM],
+            filter=odata_filter,
+        )
+        metrics: List[Any] = []
+        for res in results or ():
+            metrics.extend(getattr(res, "metrics", ()) or ())
+        return metrics
+    resp = mon.query_resource(
+        ws_uri,
+        metric_names=list(metric_names),
+        timespan=timespan,
+        granularity=_dt.timedelta(minutes=1),
+        aggregations=[agg_enum.MAXIMUM],
+        filter=odata_filter,
+    )
+    return list(getattr(resp, "metrics", ()) or ())
+
+
 def import_azureml_jobs(
     *,
     subscription: str,
     resource_group: str,
     workspace: str,
+    location: Optional[str] = None,
     since: str = "30d",
     principal: str = "default",
     engine: Any = None,
@@ -193,16 +263,15 @@ def import_azureml_jobs(
     try:
         from azure.ai.ml import MLClient  # type: ignore[import-untyped]
         from azure.identity import DefaultAzureCredential  # type: ignore[import-untyped]
-        from azure.monitor.query import MetricAggregationType, MetricsQueryClient  # type: ignore[import-untyped]
     except ImportError as e:
         raise RuntimeError(
-            "Azure ML live import requires azure-ai-ml, azure-identity, and azure-monitor-query: "
+            "Azure ML live import requires azure-ai-ml, azure-identity, and azure-monitor-querymetrics: "
             "pip install 'rightsizer[azureml]'"
         ) from e
 
     cred = DefaultAzureCredential()
     ml = MLClient(cred, subscription, resource_group, workspace)
-    mon = MetricsQueryClient(cred)
+    client_kind, mon, agg_enum = _open_azure_metrics_client(cred, ml, workspace, location)
     ws_uri = (
         f"/subscriptions/{subscription}/resourceGroups/{resource_group}"
         f"/providers/Microsoft.MachineLearningServices/workspaces/{workspace}"
@@ -221,43 +290,75 @@ def import_azureml_jobs(
         if start_ts < cutoff:
             continue
         end_ts = _parse_ts(getattr(ctx, "last_modified_at", None)) if getattr(ctx, "last_modified_at", None) else utcnow()
+        timespan = (start_ts - _dt.timedelta(minutes=1), end_ts + _dt.timedelta(minutes=2))
 
         gpu_mem: Dict[str, List[float]] = {}
         gpu_util: Dict[str, List[float]] = {}
         cpu_util: List[float] = []
+        # Query GPU metrics (which have DeviceId dimension) separately from CpuUtilization
+        # (which does not have DeviceId, avoiding 400 BadRequest from Azure Monitor).
         try:
-            resp = mon.query_resource(
+            for metric in _query_azure_metrics(
+                client_kind,
+                mon,
+                agg_enum,
                 ws_uri,
-                metric_names=[
-                    "GpuMemoryUtilizationMegabytes",
-                    "GpuUtilization",
-                    "CpuUtilization",
-                ],
-                timespan=(start_ts - _dt.timedelta(minutes=1), end_ts + _dt.timedelta(minutes=2)),
-                granularity=_dt.timedelta(minutes=1),
-                aggregations=[MetricAggregationType.MAXIMUM],
-                filter=f"RunId eq '{job.name}' and DeviceId eq '*'",
-            )
-            for metric in resp.metrics:
-                for ts in metric.timeseries:
-                    dev = ts.metadata_values.get("deviceid", "0") if isinstance(ts.metadata_values, Mapping) else "0"
-                    vals = [p.maximum for p in ts.data if p.maximum is not None]
+                ["GpuMemoryUtilizationMegabytes", "GpuUtilization"],
+                timespan,
+                f"RunId eq '{job.name}' and DeviceId eq '*'",
+            ):
+                series_list = getattr(metric, "time_series", None)
+                if series_list is None:
+                    series_list = getattr(metric, "timeseries", ()) or ()
+                for ts in series_list:
+                    md = getattr(ts, "metadata_values", None)
+                    dev = md.get("deviceid", "0") if isinstance(md, Mapping) else "0"
+                    vals = [p.maximum for p in (getattr(ts, "data", ()) or ()) if p.maximum is not None]
                     if metric.name == "GpuMemoryUtilizationMegabytes":
                         gpu_mem.setdefault(dev, []).extend(vals)
                     elif metric.name == "GpuUtilization":
                         gpu_util.setdefault(dev, []).extend(vals)
-                    elif metric.name == "CpuUtilization":
-                        cpu_util.extend(vals)
+        except Exception:
+            pass
+        try:
+            for metric in _query_azure_metrics(
+                client_kind,
+                mon,
+                agg_enum,
+                ws_uri,
+                ["CpuUtilization"],
+                timespan,
+                f"RunId eq '{job.name}'",
+            ):
+                series_list = getattr(metric, "time_series", None)
+                if series_list is None:
+                    series_list = getattr(metric, "timeseries", ()) or ()
+                for ts in series_list:
+                    vals = [p.maximum for p in (getattr(ts, "data", ()) or ()) if p.maximum is not None]
+                    cpu_util.extend(vals)
         except Exception:
             pass
 
         res = getattr(job, "resources", None)
+        props = getattr(job, "properties", None)
+        err_obj = getattr(job, "error", None)
+        if err_obj is None and isinstance(props, Mapping):
+            err_obj = props.get("error") or props.get("Error")
+        exit_code = getattr(job, "exit_code", None)
+        if exit_code is None and isinstance(props, Mapping) and props.get("exitCode") is not None:
+            try:
+                exit_code = int(props["exitCode"])
+            except (TypeError, ValueError):
+                exit_code = None
         job_dict = {
             "name": getattr(job, "name", "job"),
             "type": getattr(job, "type", "command"),
             "experiment_name": getattr(job, "experiment_name", None),
             "display_name": getattr(job, "display_name", None),
             "status": status_str,
+            "error": err_obj,
+            "exit_code": exit_code,
+            "environment_variables": getattr(job, "environment_variables", None),
             "start_time": start_ts,
             "end_time": end_ts,
             "resources": {

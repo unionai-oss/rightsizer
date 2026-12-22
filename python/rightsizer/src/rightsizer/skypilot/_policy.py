@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 import logging
 import math
 import os
@@ -250,7 +249,11 @@ def _candidate_backends(res: Any) -> List[str]:
         clouds.append(str(cloud).strip().lower())
     infra = getattr(res, "infra", None)
     if infra is not None:
-        clouds.append(str(infra).split("/", 1)[0].strip().lower())
+        infra_cloud = getattr(infra, "cloud", None)
+        if infra_cloud is not None:
+            clouds.append(str(infra_cloud).strip().lower())
+        else:
+            clouds.append(str(infra).split("/", 1)[0].strip().lower())
     any_of = getattr(res, "any_of", None) or ()
     for item in any_of:
         c = getattr(item, "cloud", None)
@@ -321,8 +324,14 @@ class Policy(_sky_admin_policy_base()):
         t0 = time.monotonic()
 
         try:
-            orig_task = copy.deepcopy(task)
-            orig_cfg = copy.deepcopy(sky_cfg)
+            try:
+                orig_task = copy.deepcopy(task)
+            except Exception:
+                orig_task = task
+            try:
+                orig_cfg = copy.deepcopy(sky_cfg)
+            except Exception:
+                orig_cfg = sky_cfg
 
             # 1. Idempotency: already decided -> no-op.
             envs = _extract_envs(task)
@@ -364,7 +373,10 @@ class Policy(_sky_admin_policy_base()):
 
             catalog = list(cls.catalog) if cls.catalog is not None else _builtin_catalog()
             ws = cls.workspace or scfg.get("workspace") or getattr(user_request, "workspace", None) or os.environ.get("SKYPILOT_WORKSPACE") or "default"
-            usr = cls.user or scfg.get("user") or getattr(user_request, "user", None) or os.environ.get("USER") or "default"
+            req_user = getattr(user_request, "user", None)
+            if req_user is not None and not isinstance(req_user, str):
+                req_user = getattr(req_user, "name", None) or getattr(req_user, "id", None) or str(req_user)
+            usr = cls.user or scfg.get("user") or req_user or os.environ.get("USER") or "default"
             key = f"sky://{_sanitize_seg(str(ws), 'default')}/{_sanitize_seg(str(usr), 'default')}/{_task_name(task)}"
 
             prior_req: Dict[str, Any] = {}

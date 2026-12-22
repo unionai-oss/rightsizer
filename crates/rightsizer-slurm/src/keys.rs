@@ -66,6 +66,8 @@ pub fn sanitize_suffix(s: &str) -> String {
         out.truncate(cut);
         out = out.trim_end_matches('/').to_string();
     }
+    let segments: Vec<&str> = out.split('/').filter(|seg| !seg.is_empty() && *seg != "." && *seg != "..").collect();
+    let out = segments.join("/");
     if out.is_empty() { "_".into() } else { out }
 }
 
@@ -269,6 +271,9 @@ mod tests {
         assert_eq!(key_suffix(&het, 0).0, "h/het-0");
         assert_eq!(key_suffix(&het, 1).0, "h/het-1");
         assert_eq!(sanitize_suffix(" /a//b c/ "), "a/b_c");
+        assert_eq!(sanitize_suffix(".."), "_");
+        assert_eq!(sanitize_suffix("."), "_");
+        assert_eq!(sanitize_suffix("a/../b/./c"), "a/b/c");
     }
 
     #[test]

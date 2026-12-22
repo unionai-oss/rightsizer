@@ -53,14 +53,20 @@ def import_modal_runs(
         req_dict: Dict[str, Any] = {}
         if r.get("cpu") is not None:
             cpu_raw = r["cpu"]
-            cpu_val = float(cpu_raw[0]) if isinstance(cpu_raw, (list, tuple)) and cpu_raw else float(cpu_raw)
-            req_dict["cpu"] = int(round(cpu_val * 1000))
+            if isinstance(cpu_raw, (list, tuple)):
+                if cpu_raw:
+                    req_dict["cpu"] = int(round(float(cpu_raw[0]) * 1000))
+            else:
+                req_dict["cpu"] = int(round(float(cpu_raw) * 1000))
         if r.get("memory_mib") is not None:
             req_dict["memory"] = int(r["memory_mib"]) * MIB
         elif r.get("memory") is not None:
             mem_raw = r["memory"]
-            mem_mib = int(mem_raw[0]) if isinstance(mem_raw, (list, tuple)) else int(mem_raw)
-            req_dict["memory"] = mem_mib * MIB
+            if isinstance(mem_raw, (list, tuple)):
+                if mem_raw:
+                    req_dict["memory"] = int(mem_raw[0]) * MIB
+            else:
+                req_dict["memory"] = int(mem_raw) * MIB
         accel, gcnt, _ = parse_modal_gpu(r.get("gpu"))
         if accel and gcnt > 0:
             req_dict["gpu"] = {"accel": accel, "count": gcnt}

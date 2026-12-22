@@ -237,13 +237,22 @@ pub fn normalize_pod_spec(spec: &Value, s: &AutopilotSettings) -> Result<Normali
             bump(&mut out, "memory", need.saturating_sub(req.memory));
             notes.push(format!("memory raised to keep memory:cpu ≥ {}", class.min_ratio));
         }
-        // CPU rounds up to 0.25 vCPU without bursting.
+        // CPU rounds up to 0.25 vCPU without bursting; re-check min_ratio afterwards
+        // so raising CPU cannot leave memory:cpu below class.min_ratio.
         if !s.bursting {
             let req = effective_pod(&out, Side::Requests, &zero).map_err(|e| AutopilotReject { detail: e })?;
             let rounded = req.cpu.div_ceil(250) * 250;
             if rounded != req.cpu {
                 bump(&mut out, "cpu", rounded - req.cpu);
                 notes.push("cpu rounded up to 0.25 vCPU".into());
+                let req = effective_pod(&out, Side::Requests, &zero).map_err(|e| AutopilotReject { detail: e })?;
+                let gib = req.memory as f64 / GIB as f64;
+                let cores = req.cpu as f64 / 1000.0;
+                if gib / cores.max(1e-9) < class.min_ratio - 1e-9 {
+                    let need = ((cores * class.min_ratio * GIB as f64).ceil() as u64).div_ceil(MIB) * MIB;
+                    bump(&mut out, "memory", need.saturating_sub(req.memory));
+                    notes.push(format!("memory raised after 0.25 vCPU rounding to keep memory:cpu ≥ {}", class.min_ratio));
+                }
             }
         }
         let req = effective_pod(&out, Side::Requests, &zero).map_err(|e| AutopilotReject { detail: e })?;
@@ -322,6 +331,8 @@ mod tests {
             ("4", "1Gi", &nb, "4", "4Gi"),
             // 0.25 vCPU rounding without bursting
             ("1100m", "4Gi", &nb, "1250m", "4Gi"),
+            // 0.25 vCPU rounding without bursting re-checks min_ratio (1100m -> 1250m raises memory to 1.25Gi = 1280Mi)
+            ("1100m", "1100Mi", &nb, "1250m", "1280Mi"),
             // with bursting, no rounding
             ("1100m", "4Gi", &b, "1100m", "4Gi"),
         ];

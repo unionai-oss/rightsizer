@@ -101,7 +101,9 @@ def sized(actor_cls: Any, *, key: Optional[str] = None, policy: Optional[SizingP
     from ray.actor import ActorClass
 
     if isinstance(actor_cls, SizedActorClass):
-        return actor_cls
+        if policy is None and key is None and not kw:
+            return actor_cls
+        actor_cls = actor_cls._actor
     if not isinstance(actor_cls, ActorClass):
         raise TypeError(f"rs.ray.sized: expected a ray actor class (ray.remote(cls)), not {type(actor_cls).__name__}")
     if policy is None:

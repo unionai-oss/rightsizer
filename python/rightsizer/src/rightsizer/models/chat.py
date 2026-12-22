@@ -17,7 +17,7 @@ import os
 from collections.abc import Sequence
 from typing import Any
 
-TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json")
+TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
 
 
 def resolve_dir(repo_or_path: str, revision: str | None = None, files: Sequence[str] = TOKENIZER_FILES) -> str:

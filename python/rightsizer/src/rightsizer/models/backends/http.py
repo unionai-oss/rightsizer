@@ -35,7 +35,12 @@ class JsonClient:
         try:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:
                 raw = r.read()
-                return r.status, (json.loads(raw) if raw else None)
+                if not raw:
+                    return r.status, None
+                try:
+                    return r.status, json.loads(raw)
+                except ValueError:
+                    return r.status, raw.decode(errors="replace")
         except urllib.error.HTTPError as e:
             raw = e.read()
             try:

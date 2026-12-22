@@ -210,7 +210,13 @@ def merge(prior: Any, applied: Requests, *, allow_gpu_type_change: bool = False)
             changed = True
     if allow_gpu_type_change and applied.gpu is not None and gpu is not None and not isinstance(gpu, int):
         cur = gpu_shape(gpu)
-        if cur is not None and cur.accel != "unknown-gpu" and applied.gpu.accel != cur.accel and applied.gpu.count == cur.count:
+        if (
+            cur is not None
+            and cur.accel != "unknown-gpu"
+            and applied.gpu.accel != cur.accel
+            and applied.gpu.count == cur.count
+            and not applied.gpu.accel.startswith(("TPU-", "TRN", "INF"))
+        ):
             name = CATALOG_TO_FLYTE.get(applied.gpu.accel)
             if name is not None:
                 gpu = flyte.GPU(name, applied.gpu.count)  # type: ignore[arg-type]

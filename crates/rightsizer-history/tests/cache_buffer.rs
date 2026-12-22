@@ -581,3 +581,20 @@ async fn revalidation_sees_other_processes_writes() {
     clock.advance(Duration::from_secs(31));
     assert!(matches!(me.history_within(&k, 10, Duration::from_secs(1)).await, HistoryRead::Cached { .. }));
 }
+
+#[tokio::test]
+async fn put_run_does_not_inflate_fetched_depth() {
+    let inner = Flaky::new();
+    let k = k1();
+    inner.put_run(&rec(&k, "a", 1, t(0))).await.unwrap();
+    inner.put_run(&rec(&k, "b", 1, t(1))).await.unwrap();
+    inner.put_run(&rec(&k, "c", 1, t(2))).await.unwrap();
+
+    // Seed cache via put_run alone (before any history() fetch).
+    let c = CachedStore::new(inner.clone(), CacheOptions { depth: 10, ..Default::default() });
+    c.put_run(&rec(&k, "d", 1, t(3))).await.unwrap();
+    // Requesting 4 runs must NOT be satisfied by the single write-through entry; it must fetch from inner.
+    let res = c.history(&k, 4).await;
+    assert!(matches!(res, HistoryRead::Fresh(ref v) if v.len() == 4), "got {res:?}");
+    assert_eq!(inner.reads.load(Ordering::SeqCst), 1);
+}

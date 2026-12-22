@@ -30,6 +30,8 @@ class OpenAIBackend:
 
     def generate(self, messages: list[dict], n: int = 1, *, temperature: float = 1.0, max_tokens: int = 128,
                  seed: int | None = None, **kw: Any) -> list[str]:
+        if n <= 0:
+            return []
         out: list[str] = []
         for _ in range(self.max_requests):
             body = {"model": self.model, "messages": messages, "n": n - len(out), "temperature": temperature,

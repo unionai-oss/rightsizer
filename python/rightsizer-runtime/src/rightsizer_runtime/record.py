@@ -126,7 +126,13 @@ class FsspecBackend:
 
     def __init__(self, uri: str, storage_options: Optional[Mapping[str, Any]] = None, fs: Any = None):
         if fs is None:
-            import fsspec  # lazy: optional dependency
+            try:
+                import fsspec  # lazy: optional dependency
+            except ImportError as exc:
+                raise ImportError(
+                    "Remote history URIs require fsspec: install it with pip install 'rightsizer[fsspec]' "
+                    "(or pip install 'rightsizer-runtime[fsspec]')"
+                ) from exc
 
             from .storage import fsspec_options
 

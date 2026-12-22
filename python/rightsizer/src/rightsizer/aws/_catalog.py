@@ -116,7 +116,8 @@ _FARGATE_TABLE: List[Tuple[int, List[int]]] = [
     (4000, [g * 1024 for g in range(8, 31)]),
     (8000, [g * 1024 for g in range(16, 61, 4)]),
     (16000, [g * 1024 for g in range(32, 121, 8)]),
-    (32000, [g * 1024 for g in range(64, 241, 16)]),
+    # AWS Batch on Fargate 32 vCPU supports only 60 GiB, 120 GiB, and 244 GiB.
+    (32000, [61440, 122880, 249856]),
 ]
 
 

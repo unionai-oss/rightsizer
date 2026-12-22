@@ -35,6 +35,8 @@ from rightsizer._managed import (
     decision_env_payload,
     find_shape,
     is_reduction,
+    parse_k8s_cpu,
+    parse_k8s_memory,
     platform_config,
     shape_to_prior_dict,
 )
@@ -85,10 +87,18 @@ def _sm_has_marker(params: Mapping[str, Any]) -> bool:
     return isinstance(env, Mapping) and bool(env.get(DECISION_ENV))
 
 
-def _sm_set_marker(params: Dict[str, Any], decision_id: str) -> None:
-    env = params.setdefault("Environment", {})
+def _sm_set_marker(params: Dict[str, Any], value: str, *, job_kind: str = "training", compact_id: Optional[str] = None) -> None:
+    env = params.get("Environment")
+    # Never mutate a SageMaker Pipeline parameter reference (e.g. {"Get": "Parameters.Env"}).
+    if _is_pipeline_param_ref(env):
+        return
+    if env is None:
+        env = {}
+        params["Environment"] = env
     if isinstance(env, dict):
-        env[DECISION_ENV] = decision_id
+        # CreateProcessingJob enforces a 256-char max length on Environment values.
+        val = compact_id if (job_kind == "processing" and len(value) > 256 and compact_id) else value
+        env[DECISION_ENV] = val
 
 
 def _batch_has_marker(params: Mapping[str, Any]) -> bool:
@@ -348,7 +358,7 @@ def _size_sm_job_dict(
 
     marker = decision_env_payload(decision, fallback_key=key)
     if marker:
-        _sm_set_marker(doc, marker)
+        _sm_set_marker(doc, marker, job_kind=job_kind, compact_id=str(decision.get("decision_id") or decision.get("id") or ""))
 
     if d_mode == "enforce" and new_shape_name and new_shape_name != it_raw and not held:
         new_shape = find_shape(filtered, new_shape_name)
@@ -524,6 +534,9 @@ def size_batch_params(
 
     # SubmitServiceJob carries a SageMaker CreateTrainingJob JSON string in serviceRequestPayload (aws.md §2.1).
     if operation == "SubmitServiceJob":
+        svc_type = out.get("serviceJobType")
+        if svc_type is not None and str(svc_type).upper() != "SAGEMAKER_TRAINING":
+            return out, []
         payload_raw = out.get("serviceRequestPayload")
         if not isinstance(payload_raw, str):
             return out, []
@@ -573,8 +586,6 @@ def size_batch_params(
                     eks_c = pod["containers"][0]
 
     if eks_c is not None:
-        from rightsizer.airflow._pod_hook import parse_k8s_cpu, parse_k8s_memory
-
         eres = eks_c.get("resources") or {}
         ereqs = eres.get("requests") or {}
         elims = eres.get("limits") or {}
@@ -591,6 +602,9 @@ def size_batch_params(
         cpu = o_cpu if o_cpu is not None else b_cpu
         mem = o_mem if o_mem is not None else b_mem
         gpu = o_gpu if o_gpu is not None else b_gpu
+        # SubmitJob without containerProperties/containerOverrides has unknown platform (could be EKS/Fargate).
+        if cpu is None and mem is None and base_c is None and ov_c is None:
+            return out, []
 
     key = batch_key(eff_account, eff_role, out.get("jobName") or "", job_definition=out.get("jobDefinition"))
     min_linux = max(_linux_min_mem_mib(base_c), _linux_min_mem_mib(ov_c))
@@ -688,8 +702,6 @@ def size_batch_params(
                     c_str = format_vcpu(int(new_cpu))
                     ereqs["cpu"] = c_str
                     if "cpu" in elims:
-                        from rightsizer.airflow._pod_hook import parse_k8s_cpu
-
                         cur_l = parse_k8s_cpu(elims["cpu"])
                         if cur_l is not None and cur_l < int(new_cpu):
                             elims["cpu"] = c_str

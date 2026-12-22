@@ -230,6 +230,69 @@ def sanitize_suffix(raw: str, fallback: str = "job") -> str:
 
 
 _DURATION_RE = re.compile(r"^\s*(\d+)\s*([smhdw])\s*$", re.IGNORECASE)
+_K8S_QTY_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*([a-zA-Z]*)\s*$")
+
+
+def parse_k8s_cpu(raw: Any) -> Optional[int]:
+    """Parse Kubernetes CPU quantity (e.g. ``'500m'``, ``'2'``, ``'250000000n'``, ``1.5``) -> millicores."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        v = float(raw)
+        return int(round(v * 1000)) if v >= 0 else None
+    m = _K8S_QTY_RE.match(str(raw))
+    if not m:
+        return None
+    val, unit = float(m.group(1)), m.group(2)
+    if unit == "m":
+        return int(round(val))
+    if unit == "":
+        return int(round(val * 1000))
+    if unit == "n":
+        return int(round(val / 1_000_000.0))
+    if unit == "u":
+        return int(round(val / 1_000.0))
+    return None
+
+
+def parse_k8s_memory(raw: Any) -> Optional[int]:
+    """Parse Kubernetes memory quantity (e.g. ``'4Gi'``, ``'512Mi'``, ``'4G'``, ``'1e9'``) -> bytes."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        return int(raw) if raw >= 0 else None
+    m = _K8S_QTY_RE.match(str(raw))
+    if not m:
+        return None
+    val, unit = float(m.group(1)), m.group(2)
+    mult = {
+        "": 1,
+        "Ki": 1024,
+        "Mi": MIB,
+        "Gi": GIB,
+        "Ti": 1 << 40,
+        "Pi": 1 << 50,
+        "Ei": 1 << 60,
+        "K": 1000,
+        "k": 1000,
+        "M": 1000**2,
+        "G": 1000**3,
+        "T": 1000**4,
+        "P": 1000**5,
+        "E": 1000**6,
+    }.get(unit)
+    return int(round(val * mult)) if mult is not None else None
+
+
+def format_k8s_cpu(milli: int) -> str:
+    if milli % 1000 == 0:
+        return str(milli // 1000)
+    return f"{milli}m"
+
+
+def format_k8s_memory(mem_bytes: int) -> str:
+    mib = max(1, (int(mem_bytes) + MIB - 1) // MIB)
+    return f"{mib}Mi"
 
 
 def parse_since(since: str) -> _dt.timedelta:
@@ -249,12 +312,10 @@ def parse_doc(text: str) -> Any:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
-    try:
-        import yaml  # type: ignore[import-untyped]
+    from rightsizer._deps import require_extra
 
-        return yaml.safe_load(text)
-    except ImportError as e:
-        raise RuntimeError("YAML input requires PyYAML (`pip install pyyaml`) or JSON input") from e
+    yaml = require_extra("yaml", "yaml", package="pyyaml", feature="YAML input parsing", error_cls=RuntimeError)
+    return yaml.safe_load(text)
 
 
 def replace_scalar(text: str, keys: Sequence[str], old_val: str, new_val: str, start: int = 0) -> Tuple[str, int, bool]:

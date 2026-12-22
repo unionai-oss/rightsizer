@@ -623,4 +623,163 @@ resources:
             "kubernetes backend has verified outcome path"
         );
     }
+
+    #[tokio::test]
+    async fn comprehensive_review_regressions() {
+        // 1. AWS Batch Fargate 32 vCPU valid memory combos are 61440, 122880, 249856 MiB (not 253952).
+        let combos = catalog::aws_fargate_combos();
+        let mems_32: Vec<u64> = combos.iter().find(|c| c.cpu.0 == 32000).unwrap().memory.iter().map(|m| m.0 / (1 << 20)).collect();
+        assert_eq!(mems_32, vec![61440, 122880, 249856]);
+
+        // 2. AWS Batch EKS: bumping requests.cpu above limits.cpu also raises limits.cpu;
+        //    and JSON patch changing nvidia.com/gpu (RFC 6901 ~1) is rejected by validate.
+        let batch = AwsBatchAdapter::new(AwsBatchSettings::default());
+        let eks_json = r#"{"jobName":"eks-grow","eksPropertiesOverride":{"podProperties":{"containers":[{"name":"main","resources":{"requests":{"cpu":"1","memory":"4Gi"},"limits":{"cpu":"2","memory":"4Gi"}}}]}}}"#;
+        let eks_native = Native::Document { media_type: "application/json".into(), bytes: eks_json.as_bytes().to_vec() };
+        let ex_eks = batch.extract(&eks_native, &AdapterEnv::default()).await.unwrap();
+        let bigger = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(rightsizer_core::MilliCpu(4000)), memory: Some(Bytes::gib(8)), ..Default::default() },
+            limits: Default::default(),
+        };
+        let p_eks = batch.render(&eks_native, &[(ex_eks.units[0].id.clone(), bigger)]).await.unwrap();
+        batch.validate(&eks_native, &p_eks, &AdapterEnv::default()).await.unwrap();
+        if let Patch::TextEdits { edits } = &p_eks {
+            let out = apply_text_edits(eks_json, edits).unwrap();
+            assert!(out.contains(r#""requests":{"cpu":"4","memory":"8192Mi"}"#), "{out}");
+            assert!(out.contains(r#""limits":{"cpu":"4","memory":"8192Mi"}"#), "{out}");
+        } else {
+            panic!("expected TextEdits for EKS");
+        }
+        let eks_gpu_json = r#"{"jobName":"eks-gpu","eksPropertiesOverride":{"podProperties":{"containers":[{"name":"main","resources":{"requests":{"cpu":"1","memory":"4Gi","nvidia.com/gpu":"1"},"limits":{"cpu":"2","memory":"4Gi","nvidia.com/gpu":"1"}}}]}}}"#;
+        let eks_gpu_native = Native::Document { media_type: "application/json".into(), bytes: eks_gpu_json.as_bytes().to_vec() };
+        let gpu_idx = eks_gpu_json.rfind("\"1\"").unwrap();
+        let bad_gpu_patch = Patch::TextEdits { edits: vec![rightsizer_plugin::TextEdit { start: gpu_idx, end: gpu_idx + 3, replacement: "\"2\"".into() }] };
+        let rej_gpu = batch.validate(&eks_gpu_native, &bad_gpu_patch, &AdapterEnv::default()).await.unwrap_err();
+        assert_eq!(rej_gpu.reason, "eks_gpu_request_must_equal_limit");
+
+        // 3. Vertex AI: multi-pool render advances cursor; N1+GPU render resolves N1 catalog; empty allow-list does not reject.
+        let vertex = VertexAdapter::new(VertexSettings::default());
+        let vx_multi = r#"{"displayName":"multi","jobSpec":{"workerPoolSpecs":[{"machineSpec":{"machineType":"n2-standard-8"},"replicaCount":1},{"machineSpec":{"machineType":"n2-standard-8"},"replicaCount":1}]}}"#;
+        let vx_native = Native::Document { media_type: "application/json".into(), bytes: vx_multi.as_bytes().to_vec() };
+        let ex_vx = vertex.extract(&vx_native, &AdapterEnv::default()).await.unwrap();
+        assert_eq!(ex_vx.units.len(), 2);
+        let vx_cat = catalog::vertex_catalog();
+        let n2_4 = catalog::find_shape(&vx_cat, "n2-standard-4").unwrap();
+        let spec_n2_4 = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(n2_4.cpu), memory: Some(n2_4.usable()), ..Default::default() },
+            limits: Default::default(),
+        };
+        let p_vx = vertex.render(&vx_native, &[(ex_vx.units[1].id.clone(), spec_n2_4)]).await.unwrap();
+        if let Patch::TextEdits { edits } = &p_vx {
+            let out = apply_text_edits(vx_multi, edits).unwrap();
+            assert!(
+                out.contains(
+                    r#""workerPoolSpecs":[{"machineSpec":{"machineType":"n2-standard-8"},"replicaCount":1},{"machineSpec":{"machineType":"n2-standard-4""#
+                ),
+                "{out}"
+            );
+        } else {
+            panic!("expected TextEdits for Vertex multi-pool");
+        }
+        let vx_n1_gpu = r#"{"displayName":"n1gpu","jobSpec":{"workerPoolSpecs":[{"machineSpec":{"machineType":"n1-standard-16","acceleratorType":"NVIDIA_TESLA_T4","acceleratorCount":1},"replicaCount":1}]}}"#;
+        let vx_n1_native = Native::Document { media_type: "application/json".into(), bytes: vx_n1_gpu.as_bytes().to_vec() };
+        let ex_n1 = vertex.extract(&vx_n1_native, &AdapterEnv::default()).await.unwrap();
+        let n1_8 = catalog::find_shape(&vx_cat, "n1-standard-8").unwrap();
+        let spec_n1_8 = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests {
+                cpu: Some(n1_8.cpu),
+                memory: Some(n1_8.usable()),
+                gpu: Some(rightsizer_core::GpuShape { accel: rightsizer_core::AcceleratorId::T4_16G, count: 1 }),
+                ..Default::default()
+            },
+            limits: Default::default(),
+        };
+        let p_n1 = vertex.render(&vx_n1_native, &[(ex_n1.units[0].id.clone(), spec_n1_8)]).await.unwrap();
+        if let Patch::TextEdits { edits } = &p_n1 {
+            let out = apply_text_edits(vx_n1_gpu, edits).unwrap();
+            assert!(out.contains("n1-standard-8"), "{out}");
+        } else {
+            panic!("expected TextEdits for Vertex N1+GPU");
+        }
+        let empty_vx_env = AdapterEnv { settings: serde_json::json!({"allowed_machine_types": []}).as_object().unwrap().clone(), ..Default::default() };
+        vertex.validate(&vx_n1_native, &p_n1, &empty_vx_env).await.unwrap();
+
+        // 4. Azure ML: empty pipeline jobs: {} returns NoUnits; reverse-alpha pipeline edits the right step; empty allow-list ok.
+        let az = AzureMlAdapter::new(AzureMlSettings::default());
+        let empty_pipe = "type: pipeline\njobs: {}\n";
+        let ex_ep = az
+            .extract(&Native::Document { media_type: "application/yaml".into(), bytes: empty_pipe.as_bytes().to_vec() }, &AdapterEnv::default())
+            .await
+            .unwrap();
+        assert!(matches!(ex_ep.skip, Some(SkipReason::NoUnits)));
+
+        let az_pipe = "type: pipeline\njobs:\n  z_step:\n    resources:\n      instance_type: Standard_D8s_v5\n  a_step:\n    resources:\n      instance_type: Standard_D8s_v5\n";
+        let az_native = Native::Document { media_type: "application/yaml".into(), bytes: az_pipe.as_bytes().to_vec() };
+        let ex_az = az.extract(&az_native, &AdapterEnv::default()).await.unwrap();
+        let z_unit = ex_az.units.iter().find(|u| u.id.0.contains("z_step")).unwrap();
+        let az_cat = catalog::azureml_catalog();
+        let d4 = catalog::find_shape(&az_cat, "Standard_D4s_v5").unwrap();
+        let spec_d4 = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(d4.cpu), memory: Some(d4.usable()), ..Default::default() },
+            limits: Default::default(),
+        };
+        let p_az = az.render(&az_native, &[(z_unit.id.clone(), spec_d4)]).await.unwrap();
+        if let Patch::TextEdits { edits } = &p_az {
+            let out = apply_text_edits(az_pipe, edits).unwrap();
+            assert!(out.contains("z_step:\n    resources:\n      instance_type: Standard_D4s_v5"), "{out}");
+            assert!(out.contains("a_step:\n    resources:\n      instance_type: Standard_D8s_v5"), "{out}");
+        } else {
+            panic!("expected TextEdits for Azure ML pipeline");
+        }
+        let empty_az_env = AdapterEnv { settings: serde_json::json!({"allowed_instance_types": []}).as_object().unwrap().clone(), ..Default::default() };
+        az.validate(&az_native, &p_az, &empty_az_env).await.unwrap();
+
+        // 5. Databricks: regex + unknown policy rules deserialize; empty allow-list ok; serverless GPU skips node_type_id check.
+        let db_env = AdapterEnv {
+            settings: serde_json::json!({
+                "workspace": "adb-1",
+                "run_as": "svc",
+                "cloud": "aws",
+                "allowed_node_types": [],
+                "cluster_policy": {
+                    "node_type_id": {"type": "regex", "pattern": "^m5\\..*"},
+                    "autotermination_minutes": {"type": "unlimited", "defaultValue": 30}
+                }
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+            ..Default::default()
+        };
+        let db = DatabricksAdapter::new(DatabricksSettings::from_env(&db_env));
+        let db_json = r#"{"name":"j","new_cluster":{"node_type_id":"m5.4xlarge","num_workers":0,"custom_tags":{"ResourceClass":"SingleNode"}}}"#;
+        let db_native = Native::Document { media_type: "application/json".into(), bytes: db_json.as_bytes().to_vec() };
+        let ok_patch = Patch::Options { options: serde_json::json!({"new_cluster": "m5.2xlarge"}).as_object().unwrap().clone() };
+        db.validate(&db_native, &ok_patch, &db_env).await.unwrap();
+        let bad_patch = Patch::Options { options: serde_json::json!({"new_cluster": "c5.2xlarge"}).as_object().unwrap().clone() };
+        assert_eq!(db.validate(&db_native, &bad_patch, &db_env).await.unwrap_err().reason, "cluster_policy");
+        let sg_patch = Patch::Options { options: serde_json::json!({"new_cluster": "GPU_1xA10G"}).as_object().unwrap().clone() };
+        db.validate(&db_native, &sg_patch, &db_env).await.unwrap();
+
+        // 6. dstack object-form {min, max} string-with-unit and anchored cpu.min edit.
+        let ds_obj = "type: task\nname: obj\nresources:\n  gpu:\n    count:\n      min: 1\n  cpu:\n    min: 4\n    max: 16\n  memory:\n    min: 16GB\n    max: 64GB\ncommands:\n  - python run.py\n";
+        let ds_native = Native::Document { media_type: "application/yaml".into(), bytes: ds_obj.as_bytes().to_vec() };
+        let ds = DstackAdapter::new(DstackSettings::default());
+        let ex_dso = ds.extract(&ds_native, &AdapterEnv::default()).await.unwrap();
+        assert_eq!(ex_dso.units[0].prior.spec.requests.memory, Some(Bytes::gib(16)));
+        assert_eq!(ex_dso.units[0].constraints.ceiling.memory, Some(Bytes::gib(64)));
+        let new_dso = rightsizer_core::ResourceSpec {
+            requests: rightsizer_core::Requests { cpu: Some(rightsizer_core::MilliCpu(8000)), memory: Some(Bytes::gib(32)), ..Default::default() },
+            limits: Default::default(),
+        };
+        let p_dso = ds.render(&ds_native, &[(ex_dso.units[0].id.clone(), new_dso)]).await.unwrap();
+        if let Patch::TextEdits { edits } = p_dso {
+            let out = apply_text_edits(ds_obj, &edits).unwrap();
+            assert!(out.contains("gpu:\n    count:\n      min: 1"), "gpu.count.min must not be touched: {out}");
+            assert!(out.contains("cpu:\n    min: 8"), "{out}");
+            assert!(out.contains("memory:\n    min: 32GB"), "{out}");
+        } else {
+            panic!("expected TextEdits for dstack object-form");
+        }
+    }
 }

@@ -44,9 +44,9 @@ class Store:
         client: Dict[str, Any] = {}
         if p.scheme in ("s3", "s3a"):
             env = os.environ
-            for k, e in (("endpoint", "AWS_ENDPOINT"), ("access_key_id", "AWS_ACCESS_KEY_ID"),
+            for k, e in (("endpoint", "AWS_ENDPOINT_URL"), ("endpoint", "AWS_ENDPOINT"), ("access_key_id", "AWS_ACCESS_KEY_ID"),
                          ("secret_access_key", "AWS_SECRET_ACCESS_KEY"), ("session_token", "AWS_SESSION_TOKEN")):
-                if env.get(e):
+                if env.get(e) and k not in cfg:
                     cfg[k] = env[e]
             explicit = flyte_storage_options() if storage_options is None else dict(storage_options)
             if explicit.get("allow_http") in ("true", True):

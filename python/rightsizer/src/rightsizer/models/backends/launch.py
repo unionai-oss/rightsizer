@@ -37,8 +37,14 @@ class Launcher:
         if self.log_path:
             self._log = open(self.log_path, "ab")
             out = self._log
-        self.proc = subprocess.Popen(self.cmd, env=self.env, stdout=out, stderr=subprocess.STDOUT,
-                                     start_new_session=True)
+        try:
+            self.proc = subprocess.Popen(self.cmd, env=self.env, stdout=out, stderr=subprocess.STDOUT,
+                                         start_new_session=True)
+        except Exception:
+            if self._log is not None:
+                self._log.close()
+                self._log = None
+            raise
         deadline = time.monotonic() + self.timeout
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
@@ -61,22 +67,27 @@ class Launcher:
 
     def stop(self) -> None:
         p, self.proc = self.proc, None
-        if p is not None and p.poll() is None:
-            try:
-                os.killpg(p.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                p.wait(self.grace)
-            except subprocess.TimeoutExpired:
+        try:
+            if p is not None and p.poll() is None:
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
+                    os.killpg(p.pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
-                p.wait(5)
-        if self._log is not None:
-            self._log.close()
-            self._log = None
+                try:
+                    p.wait(self.grace)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        p.wait(5)
+                    except subprocess.TimeoutExpired:
+                        pass
+        finally:
+            if self._log is not None:
+                self._log.close()
+                self._log = None
 
     def __enter__(self) -> Launcher:
         return self.start()

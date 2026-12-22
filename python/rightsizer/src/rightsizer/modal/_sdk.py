@@ -19,7 +19,7 @@ Key spec invariants:
 from __future__ import annotations
 
 import datetime as _dt
-import json
+import inspect
 import logging
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -45,15 +45,21 @@ _FORBIDDEN_WITH_OPTIONS = frozenset({"ephemeral_disk", "secrets", "volumes"})
 
 def _extract_modal_spec(target: Any) -> Dict[str, Any]:
     """Read resource spec & concurrency metadata from a Modal Function / Cls / mock."""
-    spec = getattr(target, "_rightsizer_spec", None) or getattr(target, "spec", None) or {}
+    spec = (
+        getattr(target, "_rightsizer_spec", None)
+        or getattr(target, "spec", None)
+        or getattr(target, "_spec", None)
+        or getattr(target, "_function_spec", None)
+        or {}
+    )
     if not isinstance(spec, Mapping):
         spec = {
             "cpu": getattr(spec, "cpu", None),
             "memory": getattr(spec, "memory", None),
             "gpu": getattr(spec, "gpu", None),
             "allow_concurrent_inputs": getattr(spec, "allow_concurrent_inputs", None),
-            "max_inputs": getattr(spec, "max_inputs", None),
-            "is_batched": getattr(spec, "is_batched", False),
+            "max_inputs": getattr(spec, "max_inputs", None) or getattr(spec, "max_concurrent_inputs", None),
+            "is_batched": getattr(spec, "is_batched", False) or bool(getattr(spec, "batch_max_size", None)),
         }
     out = dict(spec)
     for attr in ("cpu", "memory", "gpu", "allow_concurrent_inputs", "max_inputs", "is_batched"):
@@ -98,12 +104,16 @@ def _decide_with_engine(
     mode: Optional[str] = None,
     state: Optional[Dict[str, Any]] = None,
     constraints: Optional[Dict[str, Any]] = None,
+    budget_ms: Optional[int] = None,
 ) -> Dict[str, Any]:
     if engine is None:
         from rightsizer import default_engine
 
         engine = default_engine()
-    d = engine.decide(ctx, mode=mode, state=state, constraints=constraints)
+    kwargs: Dict[str, Any] = {"mode": mode, "state": state, "constraints": constraints}
+    if budget_ms is not None:
+        kwargs["budget_ms"] = budget_ms
+    d = engine.decide(ctx, **kwargs)
     out = d.to_dict() if hasattr(d, "to_dict") else dict(d)
     if "id" in out and "decision_id" not in out:
         out["decision_id"] = out["id"]
@@ -235,7 +245,14 @@ class SizedProxy:
         }
         constraints: Dict[str, Any] = {"held": held} if held else {}
 
-        decision = _decide_with_engine(self._engine, ctx, mode=self._mode, state=state, constraints=constraints)
+        decision = _decide_with_engine(
+            self._engine,
+            ctx,
+            mode=self._mode,
+            state=state,
+            constraints=constraints,
+            budget_ms=self._decide_budget_ms,
+        )
         self.last_decision = decision
 
         if str(decision.get("mode", "recommend")).lower() != "enforce":
@@ -341,8 +358,16 @@ class SizedProxy:
         return getattr(self._target, name)
 
 
+_ASYNC_GEN_METHODS = frozenset({"map", "starmap", "remote_gen"})
+
+
 class _ModalMethodProxy:
-    """Callable forwarding ``fn.<method>(...)`` and async ``fn.<method>.aio(...)``."""
+    """Callable forwarding ``fn.<method>(...)`` and async ``fn.<method>.aio(...)``.
+
+    Preserves Modal's distinction between coroutine methods (``remote.aio``,
+    ``spawn.aio``) and async-generator methods (``map.aio``, ``starmap.aio``,
+    ``remote_gen.aio``).
+    """
 
     def __init__(self, proxy: SizedProxy, method_name: str) -> None:
         self._proxy = proxy
@@ -351,9 +376,23 @@ class _ModalMethodProxy:
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         return getattr(self._proxy.resolve(), self._method_name)(*args, **kwargs)
 
-    async def aio(self, *args: Any, **kwargs: Any) -> Any:
+    def aio(self, *args: Any, **kwargs: Any) -> Any:
         target_method = getattr(self._proxy.resolve(), self._method_name)
-        return await target_method.aio(*args, **kwargs)
+        aio_fn = target_method.aio
+        if self._method_name in _ASYNC_GEN_METHODS or inspect.isasyncgenfunction(aio_fn):
+            async def _aiter() -> Any:
+                res = aio_fn(*args, **kwargs)
+                if inspect.isawaitable(res):
+                    res = await res
+                async for item in res:
+                    yield item
+
+            return _aiter()
+
+        async def _acall() -> Any:
+            return await aio_fn(*args, **kwargs)
+
+        return _acall()
 
 
 def sized(

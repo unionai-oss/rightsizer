@@ -16,11 +16,13 @@ import logging
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from rightsizer._managed import (
+    decision_env_payload,
     filter_catalog,
     find_shape,
     is_reduction,
     merge_catalog,
     parse_doc,
+    platform_config,
     replace_scalar,
     sanitize_segment,
     sanitize_suffix,
@@ -139,23 +141,19 @@ def _size_one_cluster(
                 log.warning("rightsizer.databricks: cluster policy rejected %s (%s); keeping prior", decision.shape, err)
                 allow_apply = False
         if allow_apply:
-            cluster["node_type_id"] = decision.shape
+            if "node_type_id" in cluster or "driver_node_type_id" not in cluster:
+                cluster["node_type_id"] = decision.shape
+            if "driver_node_type_id" in cluster and single:
+                cluster["driver_node_type_id"] = decision.shape
 
-    marker = json.dumps(
-        {
-            "v": 1,
-            "decision_id": decision.id,
-            "key": decision.key,
-            "mode": decision.mode.value,
-            "applied": decision.applied.to_dict(),
-            "origin_prior": decision.prior.to_dict(),
-        }
-    )
-    new_env = dict(env_vars) if isinstance(env_vars, Mapping) else {}
-    new_env["RIGHTSIZER_DECISION"] = marker
-    if store_uri:
-        new_env["RIGHTSIZER__HISTORY__URI"] = store_uri
-    cluster["spark_env_vars"] = new_env
+    marker = decision_env_payload(decision.to_dict(), fallback_key=key)
+    if marker or store_uri:
+        new_env = dict(env_vars) if isinstance(env_vars, Mapping) else {}
+        if marker:
+            new_env["RIGHTSIZER_DECISION"] = marker
+        if store_uri:
+            new_env["RIGHTSIZER__HISTORY__URI"] = store_uri
+        cluster["spark_env_vars"] = new_env
     return decision
 
 
@@ -293,17 +291,24 @@ def apply_bundle_text(
     for job_key, job_val in jobs.items():
         if not isinstance(job_val, Mapping):
             continue
-        old_nts: List[str] = []
+        old_pairs: List[Tuple[str, str]] = []
         for jc in job_val.get("job_clusters") or ():
-            nt = (jc.get("new_cluster") or {}).get("node_type_id") if isinstance(jc, Mapping) else None
-            if nt:
-                old_nts.append(str(nt))
+            nc = jc.get("new_cluster") if isinstance(jc, Mapping) else None
+            if isinstance(nc, Mapping):
+                for fk in ("node_type_id", "driver_node_type_id"):
+                    if nc.get(fk):
+                        old_pairs.append((fk, str(nc[fk])))
         for task in job_val.get("tasks") or ():
-            nt = (task.get("new_cluster") or {}).get("node_type_id") if isinstance(task, Mapping) else None
-            if nt:
-                old_nts.append(str(nt))
-        if isinstance(job_val.get("new_cluster"), Mapping) and job_val["new_cluster"].get("node_type_id"):
-            old_nts.append(str(job_val["new_cluster"]["node_type_id"]))
+            nc = task.get("new_cluster") if isinstance(task, Mapping) else None
+            if isinstance(nc, Mapping):
+                for fk in ("node_type_id", "driver_node_type_id"):
+                    if nc.get(fk):
+                        old_pairs.append((fk, str(nc[fk])))
+        if isinstance(job_val.get("new_cluster"), Mapping):
+            nc = job_val["new_cluster"]
+            for fk in ("node_type_id", "driver_node_type_id"):
+                if nc.get(fk):
+                    old_pairs.append((fk, str(nc[fk])))
 
         updated, decisions = size_job_payload(
             job_val,
@@ -321,23 +326,45 @@ def apply_bundle_text(
         )
         all_decisions.extend(decisions)
 
-        new_nts: List[str] = []
+        new_pairs: List[Tuple[str, str]] = []
         for jc in updated.get("job_clusters") or ():
-            nt = (jc.get("new_cluster") or {}).get("node_type_id") if isinstance(jc, Mapping) else None
-            if nt:
-                new_nts.append(str(nt))
+            nc = jc.get("new_cluster") if isinstance(jc, Mapping) else None
+            if isinstance(nc, Mapping):
+                for fk in ("node_type_id", "driver_node_type_id"):
+                    if nc.get(fk):
+                        new_pairs.append((fk, str(nc[fk])))
         for task in updated.get("tasks") or ():
-            nt = (task.get("new_cluster") or {}).get("node_type_id") if isinstance(task, Mapping) else None
-            if nt:
-                new_nts.append(str(nt))
-        if isinstance(updated.get("new_cluster"), Mapping) and updated["new_cluster"].get("node_type_id"):
-            new_nts.append(str(updated["new_cluster"]["node_type_id"]))
+            nc = task.get("new_cluster") if isinstance(task, Mapping) else None
+            if isinstance(nc, Mapping):
+                for fk in ("node_type_id", "driver_node_type_id"):
+                    if nc.get(fk):
+                        new_pairs.append((fk, str(nc[fk])))
+        if isinstance(updated.get("new_cluster"), Mapping):
+            nc = updated["new_cluster"]
+            for fk in ("node_type_id", "driver_node_type_id"):
+                if nc.get(fk):
+                    new_pairs.append((fk, str(nc[fk])))
 
-        for old_nt, new_nt in zip(old_nts, new_nts):
+        for (fk, old_nt), (_, new_nt) in zip(old_pairs, new_pairs):
             if new_nt != old_nt:
-                out_text, cursor, _ = replace_scalar(out_text, ("node_type_id",), old_nt, new_nt, cursor)
+                new_text, next_cursor, changed = replace_scalar(out_text, (fk,), old_nt, new_nt, cursor)
+                if not changed and cursor > 0:
+                    # Retry from start if YAML section order differs from job_clusters -> tasks -> new_cluster.
+                    new_text, next_cursor, changed = replace_scalar(out_text, (fk,), old_nt, new_nt, 0)
+                if changed:
+                    out_text, cursor = new_text, next_cursor
 
     return out_text, all_decisions
+
+
+def _restore_sdk_value(orig: Any, updated: Any) -> Any:
+    """Reconstruct Databricks SDK dataclass objects (which expose ``from_dict``) after sizing."""
+    if isinstance(orig, list) and isinstance(updated, list) and len(orig) == len(updated):
+        return [_restore_sdk_value(o, u) for o, u in zip(orig, updated)]
+    from_dict = getattr(type(orig), "from_dict", None)
+    if callable(from_dict) and isinstance(updated, Mapping) and not isinstance(orig, Mapping):
+        return from_dict(dict(updated))
+    return updated
 
 
 class _SizedJobsAPI:
@@ -378,7 +405,7 @@ class _SizedJobsAPI:
             out = dict(kwargs)
             for k in ("tasks", "job_clusters", "new_cluster"):
                 if k in updated and k in out:
-                    out[k] = updated[k]
+                    out[k] = _restore_sdk_value(kwargs[k], updated[k])
             return out
         except Exception as e:
             # S1: never fail a user submission.
@@ -415,14 +442,15 @@ class SizedWorkspaceClient:
     ) -> None:
         self._client = client
         self._engine = engine
+        dcfg = platform_config(engine, "databricks")
         cfg = getattr(client, "config", None)
         host = getattr(cfg, "host", None) or ""
-        self._workspace = workspace or host.replace("https://", "").replace("http://", "").strip("/") or "default"
-        self._run_as = run_as or "default"
-        self._cloud = cloud
+        self._workspace = workspace or host.replace("https://", "").replace("http://", "").strip("/") or dcfg.get("workspace") or "default"
+        self._run_as = run_as or dcfg.get("run_as") or "default"
+        self._cloud = cloud if cloud is not None else dcfg.get("cloud")
         self._mode = mode
-        self._families = families
-        self._allowed_node_types = allowed_node_types
+        self._families = families if families is not None else dcfg.get("families")
+        self._allowed_node_types = allowed_node_types if allowed_node_types is not None else dcfg.get("allowed_node_types")
         self._cluster_policy = cluster_policy
         self._extra_shapes = extra_shapes
         self._store_uri = store_uri

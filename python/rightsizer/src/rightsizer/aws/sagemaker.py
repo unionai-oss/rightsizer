@@ -115,14 +115,18 @@ def run(
 
     if submit_fn is None:
         if client is None:
-            import boto3  # type: ignore[import-untyped]
+            from rightsizer._deps import require_extra
 
+            boto3 = require_extra("boto3", "aws", feature="AWS SageMaker run", error_cls=RuntimeError)
             client = boto3.client("sagemaker")
-        method_name = {
+        method_map = {
             "CreateTrainingJob": "create_training_job",
             "CreateProcessingJob": "create_processing_job",
             "CreateTransformJob": "create_transform_job",
-        }[operation]
+        }
+        if operation not in method_map:
+            raise ValueError(f"unsupported SageMaker operation {operation!r}")
+        method_name = method_map[operation]
         submit_fn = lambda p: getattr(client, method_name)(**p)  # noqa: E731
 
     attempts_log: List[Dict[str, Any]] = []

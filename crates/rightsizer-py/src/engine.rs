@@ -97,12 +97,32 @@ pub struct PyEngine {
     shared: Arc<Shared>,
 }
 
+fn panic_message(p: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = p.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = p.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "panic".into()
+    }
+}
+
 fn decide_or_prior(shared: &Arc<Shared>, req: DecideRequest) -> impl std::future::Future<Output = Decision> + Send + 'static {
     let shared = shared.clone();
     async move {
-        match shared.engine_async().await {
-            Ok(e) => e.decide(req).await,
-            Err(msg) => api::fallback_decision(&req, PriorReason::ConfigError, msg),
+        use futures::FutureExt as _;
+        let r2 = req.clone();
+        match std::panic::AssertUnwindSafe(async move {
+            match shared.engine_async().await {
+                Ok(e) => e.decide(r2).await,
+                Err(msg) => api::fallback_decision(&r2, PriorReason::ConfigError, msg),
+            }
+        })
+        .catch_unwind()
+        .await
+        {
+            Ok(d) => d,
+            Err(p) => api::fallback_decision(&req, PriorReason::Panic, panic_message(p)),
         }
     }
 }
@@ -257,14 +277,28 @@ impl PyEngine {
         let reqs: Result<Vec<DecideRequest>, String> = serde_json::from_str(requests_json).map_err(|e| e.to_string());
         let shared = self.shared.clone();
         pyo3_async_runtimes::generic::future_into_py::<PyRt, _, _>(py, async move {
+            use futures::FutureExt as _;
             let reqs = match reqs {
                 Ok(r) => r,
                 Err(e) => return Ok(api::to_json(&vec![api::invalid_request_decision("null", &format!("group: {e}"))])),
             };
-            Ok(match shared.engine_async().await {
-                Ok(e) => api::to_json(&e.decide_group(reqs).await),
-                Err(msg) => api::to_json(&reqs.iter().map(|r| api::fallback_decision(r, PriorReason::ConfigError, msg.clone())).collect::<Vec<_>>()),
+            let r2 = reqs.clone();
+            let ds = match std::panic::AssertUnwindSafe(async move {
+                match shared.engine_async().await {
+                    Ok(e) => e.decide_group(r2).await,
+                    Err(msg) => r2.iter().map(|r| api::fallback_decision(r, PriorReason::ConfigError, msg.clone())).collect(),
+                }
             })
+            .catch_unwind()
+            .await
+            {
+                Ok(ds) => ds,
+                Err(p) => {
+                    let msg = panic_message(p);
+                    reqs.iter().map(|r| api::fallback_decision(r, PriorReason::Panic, msg.clone())).collect()
+                }
+            };
+            Ok(api::to_json(&ds))
         })
     }
 
@@ -301,6 +335,7 @@ impl PyEngine {
         let attempt: Result<AttemptContext, String> = serde_json::from_str(attempt_json).map_err(|e| e.to_string());
         let shared = self.shared.clone();
         pyo3_async_runtimes::generic::future_into_py::<PyRt, _, _>(py, async move {
+            use futures::FutureExt as _;
             let req = match parsed {
                 Ok(r) => r,
                 Err(d) => return Ok(api::to_json(&*d)),
@@ -309,10 +344,20 @@ impl PyEngine {
                 Ok(a) => a,
                 Err(e) => return Ok(api::to_json(&api::fallback_decision(&req, PriorReason::Internal, format!("invalid attempt context: {e}")))),
             };
-            Ok(match shared.engine_async().await {
-                Ok(e) => api::to_json(&e.attempt_decide(req, attempt).await),
-                Err(msg) => api::to_json(&api::fallback_decision(&req, PriorReason::ConfigError, msg)),
+            let r2 = req.clone();
+            let d = match std::panic::AssertUnwindSafe(async move {
+                match shared.engine_async().await {
+                    Ok(e) => e.attempt_decide(r2, attempt).await,
+                    Err(msg) => api::fallback_decision(&r2, PriorReason::ConfigError, msg),
+                }
             })
+            .catch_unwind()
+            .await
+            {
+                Ok(d) => d,
+                Err(p) => api::fallback_decision(&req, PriorReason::Panic, panic_message(p)),
+            };
+            Ok(api::to_json(&d))
         })
     }
 

@@ -85,12 +85,40 @@ def databricks_catalog(cloud: Optional[str] = None) -> List[Dict[str, Any]]:
     return _aws_shapes() + azureml_catalog() + vertex_catalog() + _serverless_gpu_shapes()
 
 
+def _infer_gpu_accel(row: Mapping[str, Any], name: str) -> str:
+    raw = str(row.get("gpu_type") or row.get("accelerator_type") or "").upper()
+    hay = f"{raw} {name.upper()}"
+    if "H200" in hay:
+        return "H200-141G"
+    if "H100" in hay or "P5." in hay:
+        return "H100-80G"
+    if "A100_80" in hay or "A100-80" in hay or "P4DE." in hay or "NC24ADS_A100" in hay or "NC48ADS_A100" in hay or "NC96ADS_A100" in hay:
+        return "A100-80G"
+    if "A100" in hay or "P4D." in hay:
+        return "A100-40G"
+    if "L4" in hay or "G6." in hay or "G2-" in hay:
+        return "L4-24G"
+    if "T4" in hay or "G4DN." in hay:
+        return "T4-16G"
+    if "A10G" in hay or "G5." in hay:
+        return "A10G-24G"
+    return "unknown-gpu"
+
+
 def shape_from_node_type_row(row: Mapping[str, Any], *, price_per_hr: float = 1.0) -> Dict[str, Any]:
     """Convert a ``system.compute.node_types`` / ``clusters/list-node-types`` row into a Shape."""
-    name = str(row["node_type"])
+    name = str(row.get("node_type") or row.get("node_type_id") or "")
+    if not name:
+        raise KeyError("node_type or node_type_id is required")
     cores = max(1, int(round(float(row.get("core_count") or row.get("num_cores") or 2))))
     mem_mb = float(row.get("memory_mb") or 8192.0)
     gpu_cnt = int(row.get("gpu_count") or row.get("num_gpus") or 0)
-    family = name.split(".", 1)[0] if "." in name else (name.split("_", 2)[1] if name.startswith("Standard_") else name.split("-", 1)[0])
-    gpu = ("A10G-24G", gpu_cnt) if gpu_cnt > 0 else None
+    if "." in name:
+        family = name.split(".", 1)[0]
+    elif name.startswith("Standard_"):
+        family = name.split("_", 2)[1]
+    else:
+        parts = name.split("-")
+        family = "-".join(parts[:2]) if len(parts) >= 3 else parts[0]
+    gpu = (_infer_gpu_accel(row, name), gpu_cnt) if gpu_cnt > 0 else None
     return make_shape(name, cores, mem_mb / 1024.0, family, price_per_hr, price_per_hr * 0.4, gpu=gpu)

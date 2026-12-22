@@ -256,7 +256,8 @@ pub(crate) async fn safetensors_header(f: &mut Fetch<'_>, path: &Path, size: u64
         let count = shape.iter().try_fold(1u64, |a, &d| a.checked_mul(d)).unwrap_or(u64::MAX);
         total = total.saturating_add(count);
         let dt = t.get("dtype").and_then(|d| d.as_str()).map(safetensors_dtype_name).unwrap_or_else(|| "unknown".into());
-        *by_dtype.entry(dt).or_default() += count;
+        let entry = by_dtype.entry(dt).or_default();
+        *entry = entry.saturating_add(count);
         shapes.push(shape);
     }
     // Majority dtype by parameters; ties go to the lexicographically smaller.
