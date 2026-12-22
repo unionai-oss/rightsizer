@@ -47,8 +47,9 @@ Re-run the installer after pulling; installs are replaced, never merged.
 
 ## What the agent learns
 
-- deciding a Kubernetes manifest, Slurm sbatch, Python context, Flyte task or
-  Ray function (`recommend`, `explain`, `apply`, `outcome`)
+- deciding a workload across Kubernetes, Slurm, Flyte v2, Ray, Vertex AI, Azure
+  ML, Databricks, AWS (SageMaker & Batch), Modal, SkyPilot, dstack, Metaflow,
+  Airflow, or Python (`recommend`, `explain`, `apply`, `audit`, `outcome`)
 - the S1–S5 safety contract: why reductions are *held* without evidence, and
   what never to do around it
 - the estimator chain: converted quantile trees, served RightSize Bench

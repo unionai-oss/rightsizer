@@ -77,5 +77,5 @@ open.
 | see what rightsizer would do | `rsz recommend` / `rs.recommend` (default `recommend` mode) |
 | measure the risk before enforcing | run `recommend` for two weeks, read `rsz shadow` |
 | enforce | `policy.mode = "enforce"` **and** a durable shared store — reductions still need S3 evidence, increases still need S4 headroom |
-| unlock reductions | wire a verified writer: the k8s watcher, `rsz history import k8s`, `rsz history import slurm`, or child-side Flyte/Ray measurement |
+| unlock reductions | wire a verified writer: the k8s watcher, platform history importers (`k8s`, `slurm`, `vertex`, `azureml`, `databricks`, `sagemaker`, `aws-batch`, `dstack`), or in-task measurement (Flyte, Ray, `@rs.modal.measure`, Metaflow `@rightsize`, `python -m rightsizer.run`) |
 | never let rightsizer touch production | `max_mode = "recommend"` caps every surface |

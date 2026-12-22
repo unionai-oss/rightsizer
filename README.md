@@ -76,6 +76,44 @@ or Azure) sit behind every surface, plus other schedulers through
         <sub><b>Databricks</b></sub>
       </a>
     </td>
+  </tr>
+  <tr>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/aws/">
+        <img src="docs/assets/logos/aws.svg" width="36" height="36" alt="AWS"><br>
+        <sub><b>AWS</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/modal/">
+        <img src="docs/assets/logos/modal.svg" width="36" height="36" alt="Modal"><br>
+        <sub><b>Modal</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/launchers/#skypilot">
+        <img src="docs/assets/logos/skypilot.svg" width="36" height="36" alt="SkyPilot"><br>
+        <sub><b>SkyPilot</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/launchers/#dstack">
+        <img src="docs/assets/logos/dstack.svg" width="36" height="36" alt="dstack"><br>
+        <sub><b>dstack</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/orchestrators/#metaflow">
+        <img src="docs/assets/logos/metaflow.svg" width="36" height="36" alt="Metaflow"><br>
+        <sub><b>Metaflow</b></sub>
+      </a>
+    </td>
+    <td align="center" width="110">
+      <a href="https://unionai-oss.github.io/rightsizer/guide/platforms/orchestrators/#apache-airflow">
+        <img src="docs/assets/logos/airflow.svg" width="36" height="36" alt="Apache Airflow"><br>
+        <sub><b>Airflow</b></sub>
+      </a>
+    </td>
     <td align="center" width="110">
       <a href="https://unionai-oss.github.io/rightsizer/reference/python-sdk/">
         <img src="docs/assets/logos/python.svg" width="36" height="36" alt="Python"><br>
@@ -253,6 +291,113 @@ rsz recommend -p databricks databricks.yml
 rsz apply -p databricks --diff databricks.yml
 rsz history import databricks --since 30d
 ```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/aws.svg" width="16" height="16" alt=""> <strong>AWS (SageMaker AI &amp; Batch)</strong> — botocore hook, OOM retry ladders &amp; manifest CLI</summary>
+
+```python
+import rightsizer as rs
+
+rs.aws.install(account="123456789012", role="ml-role")   # or RIGHTSIZER_AWS_INSTALL=1
+rs.aws.sagemaker.run(training_params, wait=True, max_attempts=3)
+rs.aws.batch.submit(batch_params, wait=True, max_attempts=3)
+```
+
+```bash
+rsz recommend -p sagemaker training-job.json
+rsz recommend -p aws-batch job-def.json
+rsz history import sagemaker --since 30d
+rsz history import aws-batch --since 30d
+```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/modal.svg" width="16" height="16" alt=""> <strong>Modal</strong> — <code>with_options</code> proxy, in-container <code>@measure</code> &amp; coarse grid</summary>
+
+```python
+import modal
+import rightsizer as rs
+
+app = modal.App("embed")
+
+@app.function(cpu=8.0, memory=32768)
+@rs.modal.measure(workspace="acme", environment="main", app_name="embed")
+def embed(batch):
+    ...
+
+sized_embed = rs.modal.sized(embed, workspace="acme", environment="main")
+sized_embed.remote(items)
+```
+
+```bash
+rsz modal rates
+rsz history import modal --from-json modal-runs.json --workspace acme --environment main
+```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/skypilot.svg" width="16" height="16" alt=""> <strong>SkyPilot</strong> — AdminPolicy plugin &amp; YAML manifest CLI</summary>
+
+```yaml
+# ~/.sky/config.yaml
+admin_policy: rightsizer.skypilot.Policy
+```
+
+```bash
+rsz recommend -p skypilot task.yaml
+rsz apply -p skypilot --diff task.yaml
+rsz audit skypilot --since 30d
+```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/dstack.svg" width="16" height="16" alt=""> <strong>dstack</strong> — server plugin, <code>.dstack.yml</code> CLI &amp; metrics import</summary>
+
+Installed automatically in `dstack server` via the `dstack.plugins` entry point (`rightsizer.dstack:Plugin`).
+
+```bash
+rsz recommend -p dstack run.dstack.yml
+rsz apply -p dstack --diff run.dstack.yml
+rsz history import dstack --from-json dstack-runs.json --project mlproj --user bob
+```
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/metaflow.svg" width="16" height="16" alt=""> <strong>Metaflow</strong> — <code>@rightsize</code> step decorator &amp; <code>metaflow-rightsizer</code> extension</summary>
+
+```python
+from metaflow import FlowSpec, kubernetes, resources, retry, step
+from rightsizer.metaflow import rightsize
+
+class TrainFlow(FlowSpec):
+    @rightsize(namespace="prod")
+    @retry(times=2)
+    @resources(cpu=8, memory=32768)
+    @kubernetes(qos="Guaranteed")
+    @step
+    def train(self):
+        ...
+```
+
+Or enable globally with `METAFLOW_DEFAULT_DECOSPECS=rightsize` after installing `metaflow-rightsizer`.
+
+</details>
+
+<details>
+<summary><img src="docs/assets/logos/airflow.svg" width="16" height="16" alt=""> <strong>Apache Airflow</strong> — <code>pod_mutation_hook</code> &amp; <code>RightsizerTaskListener</code> plugin</summary>
+
+```python
+# airflow_local_settings.py
+from rightsizer.airflow import pod_mutation_hook  # noqa: F401
+```
+
+`RightsizerAirflowPlugin` is discovered automatically via the `airflow.plugins` entry point (`rightsizer`) to track retry ladders on worker tasks.
 
 </details>
 

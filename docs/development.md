@@ -79,7 +79,7 @@ pull request that touches `docs/`, so a broken page fails review before it ships
   between them.
 - [**Design specs**](https://github.com/unionai-oss/rightsizer/tree/main/docs/spec)
   — the full design: `SPEC.md` (data model, estimators, safety, milestones) and one
-  spec per platform (Kubernetes, Slurm, Flyte, Ray, plugins, models, launchers,
-  orchestrators, managed ML).
+  spec per platform (Kubernetes, Slurm, Flyte, Ray, managed ML, AWS, Modal,
+  launchers, orchestrators, plugins, models).
 - [**Implementation notes**](https://github.com/unionai-oss/rightsizer/blob/main/docs/IMPLEMENTATION-NOTES.md)
   — decisions, deviations from the specs and open items, round by round.

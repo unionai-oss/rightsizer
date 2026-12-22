@@ -2,8 +2,9 @@
 
 `rsz` sizes the memory, CPU and GPU requests of AI workloads before they
 run: on Kubernetes manifests (and as an admission webhook), Slurm batch
-scripts (and as `cli_filter` / `job_submit` plugins), and through
-out-of-process plugins for other schedulers.
+scripts (and as `cli_filter` / `job_submit` plugins), managed cloud and
+launcher specs (Vertex AI, Azure ML, Databricks, AWS SageMaker & Batch,
+SkyPilot, dstack), and through out-of-process plugins for other schedulers.
 
 ```bash
 cargo install rightsizer-cli --locked     # installs `rsz`
