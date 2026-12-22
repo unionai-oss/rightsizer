@@ -262,7 +262,7 @@ def run_command(
                 gpu_util_mean=result.gpu_util_mean if result is not None else None,
                 t_peak_frac=result.t_peak_frac if (result is not None and result.memory_peak is not None) else None,
                 duration_s=result.duration_s if result is not None else None,
-                source=OutcomeSource.cgroup() if (result is not None and result.from_cgroup) else OutcomeSource.self_report(),
+                source=OutcomeSource.self_report(),
                 trust=Trust.UNVERIFIED,
             )
             w = writer or (RunRecordWriter(resolved_store) if resolved_store else None)

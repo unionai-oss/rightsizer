@@ -50,8 +50,38 @@ def test_run_command_with_rightsizer_decision_env_records_requested(tmp_path):
     assert rec.requested.requests.cpu == 2000
     assert rec.requested.requests.memory == 4 * (1 << 30)
     assert rec.status is RunStatus.SUCCEEDED
+    assert rec.source.kind == "self_report"
     shards = list(store.rglob("*.json"))
     assert len(shards) == 1
+
+
+def test_run_command_keeps_self_report_source_even_with_cgroup_measurement(tmp_path):
+    """Regression: on Linux cgroup hosts, rightsizer.run is still a self_report wrapper (managed-ml.md §0.4)."""
+    from rightsizer_runtime.measure import MeasurementResult
+    from rightsizer_runtime.wire import Censor, Measurement, utcnow
+
+    fake_res = MeasurementResult(
+        started_at=utcnow(),
+        duration_s=0.1,
+        attribution="container",
+        memory_source="cgroup_v2",
+        cpu_source="cgroup",
+        memory_peak=Measurement(value=float(64 * (1 << 20)), censor=Censor.EXACT),
+    )
+    assert fake_res.from_cgroup is True
+    store = tmp_path / "cg_store"
+    store.mkdir()
+    with patch.object(MeasurementScope, "start", return_value=None), patch.object(
+        MeasurementScope, "stop", return_value=fake_res
+    ):
+        rc, rec = run_command(
+            [sys.executable, "-c", "pass"],
+            key="gcp://proj/sa/custom-job/train",
+            store=f"file://{store}",
+        )
+    assert rc == 0
+    assert rec is not None
+    assert rec.source.kind == "self_report"
 
 
 def test_run_command_mode_off_skips_recording(tmp_path):
