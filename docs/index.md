@@ -75,39 +75,43 @@ Slurm `sacct` importer write the verified records that unlock it.
     <img src="assets/logos/ray.svg" alt="Ray">
     <span>Ray</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/managed-ml/">
+  <a class="rz-logo-card" href="guide/platforms/vertex-ai/">
     <img src="assets/logos/vertex-ai.svg" alt="Vertex AI">
     <span>Vertex AI</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/managed-ml/">
+  <a class="rz-logo-card" href="guide/platforms/azure-ml/">
     <img src="assets/logos/azure-ml.svg" alt="Azure ML">
     <span>Azure ML</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/managed-ml/">
+  <a class="rz-logo-card" href="guide/platforms/databricks/">
     <img src="assets/logos/databricks.svg" alt="Databricks">
     <span>Databricks</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/aws/">
-    <img src="assets/logos/aws.svg" alt="AWS">
-    <span>AWS</span>
+  <a class="rz-logo-card" href="guide/platforms/sagemaker/">
+    <img src="assets/logos/aws.svg" alt="SageMaker AI">
+    <span>SageMaker AI</span>
+  </a>
+  <a class="rz-logo-card" href="guide/platforms/aws-batch/">
+    <img src="assets/logos/aws.svg" alt="AWS Batch">
+    <span>AWS Batch</span>
   </a>
   <a class="rz-logo-card" href="guide/platforms/modal/">
     <img src="assets/logos/modal.svg" alt="Modal">
     <span>Modal</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/launchers/#skypilot">
+  <a class="rz-logo-card" href="guide/platforms/skypilot/">
     <img src="assets/logos/skypilot.svg" alt="SkyPilot">
     <span>SkyPilot</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/launchers/#dstack">
+  <a class="rz-logo-card" href="guide/platforms/dstack/">
     <img src="assets/logos/dstack.svg" alt="dstack">
     <span>dstack</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/orchestrators/#metaflow">
+  <a class="rz-logo-card" href="guide/platforms/metaflow/">
     <img src="assets/logos/metaflow.svg" alt="Metaflow">
     <span>Metaflow</span>
   </a>
-  <a class="rz-logo-card" href="guide/platforms/orchestrators/#apache-airflow">
+  <a class="rz-logo-card" href="guide/platforms/airflow/">
     <img src="assets/logos/airflow.svg" alt="Apache Airflow">
     <span>Airflow</span>
   </a>
@@ -119,22 +123,23 @@ Slurm `sacct` importer write the verified records that unlock it.
 
 | platform | entry points |
 |---|---|
-| **Kubernetes** | `rsz recommend` / `explain` / `apply` on manifests (Job, CronJob, Pod, JobSet, PyTorchJob, TrainJob, RayJob/RayCluster, Volcano Job); admission webhook + leader-elected watcher; Prometheus importer; node agent; `apply --watch` OOM ladder; Helm chart |
-| **Slurm** | `rsz recommend -p slurm job.sbatch`; `rsz serve` daemon + `cli_filter.lua` / `job_submit.lua` with HMAC-signed tokens; `sbatch` wrapper; `sacct` importer |
-| **Flyte v2** | `rightsizer.flyte`: task / environment / action / run levels, child-side measurement, deploy-time sizing and `reconcile`, `rsz flyte run\|deploy\|reconcile`, history backfill |
-| **Ray** | `rightsizer.ray`: `remote`, `rightsize`, `sized` (actors), `data.map_batches`, job submission (`rsz ray submit`), in-task measurement |
-| **Vertex AI** | `rsz recommend` / `explain` / `apply -p vertex` (CustomJob, KFP v2, BatchPredictionJob), `rsz audit`; `rightsizer.gcp.vertex.sized(job)`; Cloud Monitoring importer; `python -m rightsizer.run` |
-| **Azure ML** | `rsz recommend` / `explain` / `apply -p azureml` (Command, Pipeline, Parallel, K8s InstanceType, Serverless); `rightsizer.azureml.sized(ml_client)`; Azure Monitor importer |
-| **Databricks** | `rsz recommend` / `explain` / `apply -p databricks` (Asset Bundles, Jobs API; single-node & GPU clusters, cluster policy validation); `rightsizer.databricks.sized(client)`; `system.compute.node_timeline` importer |
-| **AWS (SageMaker & Batch)** | `rsz recommend` / `explain` / `apply -p sagemaker\|aws-batch`, `rsz audit`; `rightsizer.aws.install()` botocore hook (`RIGHTSIZER_AWS_INSTALL=1`), `sagemaker.run` & `batch.submit` OOM retry ladders; CloudWatch/SageMaker/Batch importers |
-| **Modal** | `rightsizer.modal.sized(fn)` `with_options` proxy (sync + `.aio`), `@rightsizer.modal.measure` RSS/NVML decorator, `UsageFloor` coarse grid & variant budget, `rsz modal rates\|import` |
-| **SkyPilot** | `rsz recommend` / `explain` / `apply -p skypilot`, `rsz audit skypilot`; `rightsizer.skypilot.Policy` server-side `AdminPolicy` plugin (stdlib-only top-level import) |
-| **dstack** | `rsz recommend` / `explain` / `apply -p dstack`; `rightsizer.dstack.Plugin` / `ApplyPolicy` (`dstack.plugins` entry point, stdlib-only); `rsz history import dstack` |
-| **Metaflow** | `@rightsize` step decorator (`rightsizer.metaflow` + `metaflow-rightsizer` extension, `METAFLOW_DEFAULT_DECOSPECS=rightsize`), in-task RSS sampling, `rsz metaflow reconcile\|import` |
-| **Apache Airflow** | `rightsizer.airflow.pod_mutation_hook` (fail-open K8s pod mutation) + `RightsizerAirflowPlugin` / `RightsizerTaskListener` (`airflow.plugins` entry point, worker retry ladders & dynamic task mapping) |
-| **Any Python code** | `rightsizer.recommend` / `outcome` / `decide_group`, `rightsizer.Engine`, `python -m rightsizer.run -- CMD` |
-| **Other schedulers** | out-of-process plugins (`rsz-plugin-<kind>`, JSON-RPC `rightsizer-plugin/1` over stdio) and shims talking to `rsz serve` over a Unix socket or HTTP |
-| **Model serving** | `rightsizer serve` (Estimator Protocol v1) for [RightSize Bench](https://github.com/unionai-oss/rightsize-bench) models via vLLM, SGLang, transformers or an OpenAI-compatible endpoint; `rightsizer models convert` (trees) |
+| [**Kubernetes**](guide/platforms/kubernetes.md) | `rsz recommend` / `explain` / `apply` on manifests (Job, CronJob, Pod, JobSet, PyTorchJob, TrainJob, RayJob/RayCluster, Volcano Job); admission webhook + leader-elected watcher; Prometheus importer; node agent; `apply --watch` OOM ladder; Helm chart |
+| [**Slurm**](guide/platforms/slurm.md) | `rsz recommend -p slurm job.sbatch`; `rsz serve` daemon + `cli_filter.lua` / `job_submit.lua` with HMAC-signed tokens; `sbatch` wrapper; `sacct` importer |
+| [**Flyte v2**](guide/platforms/flyte.md) | `rightsizer.flyte`: task / environment / action / run levels, child-side measurement, deploy-time sizing and `reconcile`, `rsz flyte run\|deploy\|reconcile`, history backfill |
+| [**Ray**](guide/platforms/ray.md) | `rightsizer.ray`: `remote`, `rightsize`, `sized` (actors), `data.map_batches`, job submission (`rsz ray submit`), in-task measurement |
+| [**Vertex AI**](guide/platforms/vertex-ai.md) | `rsz recommend` / `explain` / `apply -p vertex` (CustomJob, KFP v2, BatchPredictionJob), `rsz audit`; `rightsizer.gcp.vertex.sized(job)`; Cloud Monitoring importer; `python -m rightsizer.run` |
+| [**Azure ML**](guide/platforms/azure-ml.md) | `rsz recommend` / `explain` / `apply -p azureml` (Command, Pipeline, Parallel, K8s InstanceType, Serverless); `rightsizer.azureml.sized(ml_client)`; Azure Monitor importer |
+| [**Databricks**](guide/platforms/databricks.md) | `rsz recommend` / `explain` / `apply -p databricks` (Asset Bundles, Jobs API; single-node & GPU clusters, cluster policy validation); `rightsizer.databricks.sized(client)`; `system.compute.node_timeline` importer |
+| [**SageMaker AI**](guide/platforms/sagemaker.md) | `rsz recommend` / `explain` / `apply -p sagemaker`, `rsz audit sagemaker`; `rightsizer.aws.install()` botocore hook (`RIGHTSIZER_AWS_INSTALL=1`), `sagemaker.run` OOM retry ladder; CloudWatch/SageMaker importer |
+| [**AWS Batch**](guide/platforms/aws-batch.md) | `rsz recommend` / `explain` / `apply -p aws-batch`, `rsz audit aws-batch`; `rightsizer.aws.install()` botocore hook (`RIGHTSIZER_AWS_INSTALL=1`), `batch.submit` OOM retry ladder; CloudWatch/Batch importer |
+| [**Modal**](guide/platforms/modal.md) | `rightsizer.modal.sized(fn)` `with_options` proxy (sync + `.aio`), `@rightsizer.modal.measure` RSS/NVML decorator, `UsageFloor` coarse grid & variant budget, `rsz modal rates\|import` |
+| [**SkyPilot**](guide/platforms/skypilot.md) | `rsz recommend` / `explain` / `apply -p skypilot`, `rsz audit skypilot`; `rightsizer.skypilot.Policy` server-side `AdminPolicy` plugin (stdlib-only top-level import) |
+| [**dstack**](guide/platforms/dstack.md) | `rsz recommend` / `explain` / `apply -p dstack`; `rightsizer.dstack.Plugin` / `ApplyPolicy` (`dstack.plugins` entry point, stdlib-only); `rsz history import dstack` |
+| [**Metaflow**](guide/platforms/metaflow.md) | `@rightsize` step decorator (`rightsizer.metaflow` + `metaflow-rightsizer` extension, `METAFLOW_DEFAULT_DECOSPECS=rightsize`), in-task RSS sampling, `rsz metaflow reconcile\|import` |
+| [**Apache Airflow**](guide/platforms/airflow.md) | `rightsizer.airflow.pod_mutation_hook` (fail-open K8s pod mutation) + `RightsizerAirflowPlugin` / `RightsizerTaskListener` (`airflow.plugins` entry point, worker retry ladders & dynamic task mapping) |
+| [**Any Python code**](reference/python-sdk.md) | `rightsizer.recommend` / `outcome` / `decide_group`, `rightsizer.Engine`, `python -m rightsizer.run -- CMD` |
+| [**Other schedulers**](guide/platforms/plugins.md) | out-of-process plugins (`rsz-plugin-<kind>`, JSON-RPC `rightsizer-plugin/1` over stdio) and shims talking to `rsz serve` over a Unix socket or HTTP |
+| [**Model serving**](guide/platforms/model-serving.md) | `rightsizer serve` (Estimator Protocol v1) for [RightSize Bench](https://github.com/unionai-oss/rightsize-bench) models via vLLM, SGLang, transformers or an OpenAI-compatible endpoint; `rightsizer models convert` (trees) |
 
 One history store for every surface: a local directory, sqlite, postgres, or an object
 store (S3 and S3-compatible, GCS, Azure).
@@ -353,7 +358,7 @@ store (S3 and S3-compatible, GCS, Azure).
 
     [:octicons-arrow-right-24: Installation](guide/installation.md)
 
--   :lucide-rocket-launch:{ .lg .middle } __Quickstart__
+-   :lucide-rocket:{ .lg .middle } __Quickstart__
 
     ---
 
@@ -407,8 +412,9 @@ See [model serving](guide/platforms/model-serving.md) and the
 
 ## For agents
 
-rightsizer ships an [agent skill](guide/agent-skills.md) that teaches coding
-agents the CLI, the SDK, the safety contract and every platform:
+rightsizer ships an [agent skill](agents/skills.md) that teaches coding
+agents the CLI, the SDK, the safety contract and every platform — see
+[Using rightsizer with agents](agents/index.md):
 
 ```bash
 npx skills add unionai-oss/rightsizer     # or: ./skills/install.sh
@@ -440,10 +446,14 @@ specified but not implemented. The current list of limitations lives in
   [safety contract](guide/safety.md).
 - **Run it on your platform?** The [Kubernetes](guide/platforms/kubernetes.md),
   [Slurm](guide/platforms/slurm.md), [Flyte](guide/platforms/flyte.md),
-  [Ray](guide/platforms/ray.md), [Managed ML](guide/platforms/managed-ml.md),
-  [AWS](guide/platforms/aws.md), [Modal](guide/platforms/modal.md),
-  [Launchers (SkyPilot & dstack)](guide/platforms/launchers.md),
-  [Orchestrators (Metaflow & Airflow)](guide/platforms/orchestrators.md),
+  [Ray](guide/platforms/ray.md), [Vertex AI](guide/platforms/vertex-ai.md),
+  [Azure ML](guide/platforms/azure-ml.md),
+  [Databricks](guide/platforms/databricks.md),
+  [SageMaker AI](guide/platforms/sagemaker.md),
+  [AWS Batch](guide/platforms/aws-batch.md), [Modal](guide/platforms/modal.md),
+  [SkyPilot](guide/platforms/skypilot.md), [dstack](guide/platforms/dstack.md),
+  [Metaflow](guide/platforms/metaflow.md),
+  [Apache Airflow](guide/platforms/airflow.md),
   [plugins](guide/platforms/plugins.md) and
   [model-serving](guide/platforms/model-serving.md) guides.
 - **Looking something up?** The [CLI](reference/cli.md),

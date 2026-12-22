@@ -1,13 +1,10 @@
-# Orchestrators (Metaflow & Apache Airflow)
+# Metaflow
 
-`rightsizer` integrates with **Metaflow** (`@rightsize` step decorator +
-`metaflow-rightsizer` namespace extension) and **Apache Airflow**
-(`pod_mutation_hook` + `RightsizerTaskListener` plugin). Details:
+`rightsizer` integrates with **Metaflow** via the `@rightsize` step decorator
+and the `metaflow-rightsizer` namespace extension. Details:
 [the orchestrators spec](https://github.com/unionai-oss/rightsizer/blob/main/docs/spec/orchestrators.md).
 
-## Metaflow
-
-### Install
+## Install
 
 ```bash
 uv add 'rightsizer[metaflow]' metaflow-rightsizer
@@ -18,7 +15,7 @@ Installing the separate `metaflow-rightsizer` namespace package registers
 `@rightsize` as a first-class Metaflow step decorator (usable both explicitly
 as `@rightsize` and globally via `METAFLOW_DEFAULT_DECOSPECS=rightsize`).
 
-### Configuration
+## Configuration
 
 ```toml
 [metaflow]
@@ -31,7 +28,7 @@ Per-step sampler options (`sampler=True`, `sampler_interval_s=0.5`,
 `reconcile=False`) are passed on the `@rightsize(...)` decorator or via
 `METAFLOW_DEFAULT_DECOSPECS`.
 
-### Usage
+## Usage
 
 ```python
 from metaflow import FlowSpec, kubernetes, resources, retry, step
@@ -47,7 +44,7 @@ class TrainFlow(FlowSpec):
         ...
 ```
 
-Key guarantees:
+## Key guarantees
 
 - **Snapshot & restore per attempt:** `step_init` snapshots `@resources`,
   `@kubernetes`, and `@batch` attributes and restores them at the start of
@@ -69,46 +66,3 @@ Key guarantees:
 - **In-task measurement:** `task_pre_step` / `task_finished` sample process RSS
   at `sampler_interval_s` and persist `RunRecord`s to `RIGHTSIZER__HISTORY__URI`
   (or a configured sink) without failing user steps.
-
-## Apache Airflow
-
-### Install
-
-```bash
-uv add 'rightsizer[airflow]'      # or: pip install 'rightsizer[airflow]'
-```
-
-### Configuration
-
-```toml
-[airflow]
-deployment = "prod"
-decide_budget_ms = 500            # wallclock S1 guard (default 500 ms)
-```
-
-Wire `pod_mutation_hook` in `airflow_local_settings.py`:
-
-```python
-from rightsizer.airflow import pod_mutation_hook  # noqa: F401
-```
-
-`RightsizerAirflowPlugin` is discovered automatically via the `airflow.plugins`
-entry point (`rightsizer`).
-
-### How it works
-
-- **Fail-open pod mutation (S1):** Airflow's `pod_mutation_hook` is
-  fail-closed by default, so `rightsizer.airflow.pod_mutation_hook` wraps all
-  work in an exception guard and a `decide_budget_ms` (500 ms) deadline. Any
-  error or timeout returns the pod untouched.
-- **Retry ladders on workers, never on scheduler pods:**
-  `RightsizerTaskListener` sets `AttemptContext` (`try_number`,
-  `max_tries + 1`) on `on_task_instance_running` and clears it on success or
-  failure. Worker-side `KubernetesPodOperator`, `SageMakerTrainingOperator`,
-  and `BatchOperator` tasks inherit the ladder; scheduler-side
-  `KubernetesExecutor` pods have no `AttemptContext` and never claim a ladder.
-- **Dynamically mapped tasks:** Tasks with `map_index >= 0` share one cached
-  group decision per `(run_id, dag_id, task_id)`.
-- **Idempotency:** Stamps `rightsizer.io/decision-id` on pod annotations and
-  `RIGHTSIZER_DECISION` in the primary container environment; skips pods that
-  already carry the annotation.

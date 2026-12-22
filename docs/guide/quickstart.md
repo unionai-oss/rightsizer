@@ -211,7 +211,8 @@ python job.py`.
     ```
 
 Run `rsz audit vertex --since 30d` (or `azureml` / `databricks`) to audit imported history. See the
-[Managed ML guide](platforms/managed-ml.md).
+[Vertex AI](platforms/vertex-ai.md), [Azure ML](platforms/azure-ml.md), and
+[Databricks](platforms/databricks.md) guides.
 
 ## AWS (SageMaker AI & AWS Batch)
 
@@ -244,7 +245,7 @@ Run `rsz audit vertex --since 30d` (or `azureml` / `databricks`) to audit import
     rs.aws.batch.submit(batch_params, wait=True, max_attempts=3)
     ```
 
-See the [AWS guide](platforms/aws.md).
+See the [SageMaker AI](platforms/sagemaker.md) and [AWS Batch](platforms/aws-batch.md) guides.
 
 ## Modal
 
@@ -294,7 +295,7 @@ See the [Modal guide](platforms/modal.md).
     rsz history import dstack --from-json dstack-runs.json --project mlproj --user bob
     ```
 
-See the [Launchers guide](platforms/launchers.md).
+See the [SkyPilot](platforms/skypilot.md) and [dstack](platforms/dstack.md) guides.
 
 ## Orchestrators (Metaflow & Apache Airflow)
 
@@ -326,7 +327,7 @@ See the [Launchers guide](platforms/launchers.md).
 
     `RightsizerAirflowPlugin` registers automatically via the `airflow.plugins` entry point.
 
-See the [Orchestrators guide](platforms/orchestrators.md).
+See the [Metaflow](platforms/metaflow.md) and [Apache Airflow](platforms/airflow.md) guides.
 
 ## A served model in the chain
 
